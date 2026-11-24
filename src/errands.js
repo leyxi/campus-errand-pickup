@@ -1,9 +1,11 @@
 import { randomInt } from 'node:crypto';
-import { toErrandDetail, toSummary, VIEWS } from './contract.js';
+import { toErrandDetail, toMineDetail, toSummary, VIEWS } from './contract.js';
 import {
   ADVANCE_TARGETS,
   canTransition,
   CLAIMED_STATE,
+  COMPLETED_STATE,
+  DELIVERED_STATE,
   INITIAL_STATE,
 } from './domain/states.js';
 import { notifyStatusChange } from './messages.js';
@@ -25,6 +27,12 @@ const ADVANCE_SQL = `
   UPDATE errand_order
      SET status = ?, updated_at = ?
    WHERE id = ? AND status = ? AND assignee_id = ?
+`;
+
+const COMPLETE_SQL = `
+  UPDATE errand_order
+     SET status = ?, updated_at = ?
+   WHERE id = ? AND status = ? AND assignee_id = ? AND delivery_code = ?
 `;
 
 function generateDeliveryCode() {
@@ -66,14 +74,16 @@ export function createErrand({ db }, value, publisherId) {
 }
 
 export function listErrands({ db }, view, userId) {
-  const detail = view !== VIEWS.HALL;
   const where = view === VIEWS.ASSIGNED
     ? 'assignee_id = ?'
     : view === VIEWS.MINE ? 'publisher_id = ?' : 'status = ?';
+  const toResponse = view === VIEWS.MINE
+    ? toMineDetail
+    : view === VIEWS.ASSIGNED ? toErrandDetail : toSummary;
   const rows = db.prepare(
     `SELECT * FROM errand_order WHERE ${where} ORDER BY created_at DESC, id DESC`,
-  ).all(detail ? userId : INITIAL_STATE);
-  return rows.map(detail ? toErrandDetail : toSummary);
+  ).all(view === VIEWS.HALL ? INITIAL_STATE : userId);
+  return rows.map(toResponse);
 }
 
 export function claimErrand({ db }, errandId, userId) {
@@ -116,5 +126,27 @@ export function advanceErrand({ db }, errandId, userId, toState) {
 
   const updated = findRow(db, errandId);
   notify(db, updated, row.status, toState);
+  return { outcome: 'ok', detail: toErrandDetail(updated) };
+}
+
+export function completeErrand({ db }, errandId, userId, code) {
+  const row = findRow(db, errandId);
+  if (!row) return { outcome: 'missing' };
+  if (row.assignee_id !== userId) return { outcome: 'not-assignee' };
+  if (row.status !== DELIVERED_STATE) return { outcome: 'not-delivered' };
+  if (row.delivery_code !== code) return { outcome: 'wrong-code' };
+
+  const result = db.prepare(COMPLETE_SQL).run(
+    COMPLETED_STATE,
+    new Date().toISOString(),
+    errandId,
+    DELIVERED_STATE,
+    userId,
+    code,
+  );
+  if (result.changes === 0) return { outcome: 'stale' };
+
+  const updated = findRow(db, errandId);
+  notify(db, updated, DELIVERED_STATE, COMPLETED_STATE);
   return { outcome: 'ok', detail: toErrandDetail(updated) };
 }

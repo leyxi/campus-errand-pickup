@@ -2,11 +2,12 @@ import {
   DETAIL_FIELDS,
   IDENTITY_HEADER,
   MESSAGE_FIELDS,
+  MINE_FIELDS,
   ROLES,
   SUMMARY_FIELDS,
   VIEWS,
 } from '/contract.js';
-import { ADVANCE_TARGETS, NORMAL_TRANSITIONS } from '/states.js';
+import { ADVANCE_TARGETS, DELIVERED_STATE, NORMAL_TRANSITIONS } from '/states.js';
 
 const USER_ID_KEY = 'campus-errand.user-id';
 
@@ -20,6 +21,7 @@ const COLUMN_LABELS = {
   pickupCode: '取件码',
   shelfNo: '货架号',
   recipientName: '收件人姓名',
+  deliveryCode: '送达确认码',
 };
 
 const MESSAGE_LABELS = {
@@ -84,8 +86,18 @@ function renderTable(targetId, rows, {
         button.type = 'button';
         button.className = 'row-action';
         button.textContent = action.label;
-        button.addEventListener('click', action.onClick);
-        td.append(button);
+        if (action.input) {
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.maxLength = 6;
+          input.className = 'row-code';
+          input.placeholder = '送达确认码';
+          button.addEventListener('click', () => action.onSubmit(input.value.trim()));
+          td.append(input, button);
+        } else {
+          button.addEventListener('click', action.onClick);
+          td.append(button);
+        }
       }
       tr.append(td);
     }
@@ -96,6 +108,13 @@ function renderTable(targetId, rows, {
 }
 
 function assignedActions(row) {
+  if (row.status === DELIVERED_STATE) {
+    return [{
+      label: '确认完成',
+      input: true,
+      onSubmit: (code) => completeErrand(row.id, code),
+    }];
+  }
   const next = NORMAL_TRANSITIONS[row.status]?.[0];
   if (!next || !ADVANCE_TARGETS.includes(next)) return [];
   return [{ label: `标记${next}`, onClick: () => advanceErrand(row.id, next) }];
@@ -112,7 +131,7 @@ function renderLists(hall, mine, assigned) {
     columns: SUMMARY_FIELDS,
     actions: (row) => [{ label: '抢单', onClick: () => claimErrand(row.id) }],
   });
-  renderTable('mine-list', mine, { ...shared, columns: DETAIL_FIELDS });
+  renderTable('mine-list', mine, { ...shared, columns: MINE_FIELDS });
   renderTable('assigned-list', assigned, {
     ...shared,
     columns: DETAIL_FIELDS,
@@ -170,6 +189,10 @@ function claimErrand(id) {
 
 function advanceErrand(id, toState) {
   return actOnErrand(`/api/errands/${id}/advance`, { toState }, '状态推进');
+}
+
+function completeErrand(id, code) {
+  return actOnErrand(`/api/errands/${id}/complete`, { code }, '确认完成');
 }
 
 function updateIdentityNote() {

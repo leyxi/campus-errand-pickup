@@ -11,6 +11,7 @@ export const INITIAL_STATE = '待接单';
 export const CLAIMED_STATE = '已接单';
 export const PICKED_STATE = '已取件';
 export const DELIVERED_STATE = '已送达';
+export const COMPLETED_STATE = '已完成';
 
 export const ADVANCE_TARGETS = Object.freeze([PICKED_STATE, DELIVERED_STATE]);
 

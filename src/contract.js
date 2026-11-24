@@ -45,6 +45,11 @@ const DETAIL_ROW_TO_FIELD = Object.freeze({
   recipientName: 'recipient_name',
 });
 
+const MINE_ROW_TO_FIELD = Object.freeze({
+  ...DETAIL_ROW_TO_FIELD,
+  deliveryCode: 'delivery_code',
+});
+
 const USER_ROW_TO_FIELD = Object.freeze({
   id: 'id',
   displayName: 'display_name',
@@ -60,6 +65,7 @@ const MESSAGE_ROW_TO_FIELD = Object.freeze({
 
 export const SUMMARY_FIELDS = Object.freeze(Object.keys(ERRAND_ROW_TO_FIELD));
 export const DETAIL_FIELDS = Object.freeze(Object.keys(DETAIL_ROW_TO_FIELD));
+export const MINE_FIELDS = Object.freeze(Object.keys(MINE_ROW_TO_FIELD));
 export const USER_FIELDS = Object.freeze(Object.keys(USER_ROW_TO_FIELD));
 export const MESSAGE_FIELDS = Object.freeze(Object.keys(MESSAGE_ROW_TO_FIELD));
 
@@ -71,6 +77,7 @@ function project(row, mapping) {
 
 export const toSummary = (row) => project(row, ERRAND_ROW_TO_FIELD);
 export const toErrandDetail = (row) => project(row, DETAIL_ROW_TO_FIELD);
+export const toMineDetail = (row) => project(row, MINE_ROW_TO_FIELD);
 export const toUserSummary = (row) => project(row, USER_ROW_TO_FIELD);
 export const toMessageSummary = (row) => project(row, MESSAGE_ROW_TO_FIELD);
 
@@ -81,6 +88,7 @@ export const CREATE_USER_FIELDS = Object.freeze([
 ]);
 
 export const ADVANCE_FIELDS = Object.freeze(['toState']);
+export const COMPLETE_FIELDS = Object.freeze(['code']);
 
 const STUDENT_NO_PATTERN = /^\d{6,12}$/;
 const CAMPUS_EMAIL_PATTERN = /^[^@\s]+@campus\.edu$/;
@@ -93,6 +101,15 @@ function rejectUnknownFields(payload, allowed, errors) {
   for (const key of Object.keys(payload)) {
     if (!allowed.includes(key)) errors.push(`未知字段 ${key}`);
   }
+}
+
+function validateSingleString(payload, field, errors) {
+  const raw = payload[field];
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    errors.push(`${field} 必须是非空字符串`);
+    return null;
+  }
+  return raw.trim();
 }
 
 export function validateCreate(payload) {
@@ -156,11 +173,14 @@ export function validateAdvance(payload) {
   const errors = [];
   if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
   rejectUnknownFields(payload, ADVANCE_FIELDS, errors);
+  const toState = validateSingleString(payload, 'toState', errors);
+  return { value: toState === null ? null : { toState }, errors };
+}
 
-  const { toState } = payload;
-  if (typeof toState !== 'string' || toState.trim() === '') {
-    errors.push('toState 必须是非空字符串');
-    return { value: null, errors };
-  }
-  return { value: { toState: toState.trim() }, errors };
+export function validateComplete(payload) {
+  const errors = [];
+  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
+  rejectUnknownFields(payload, COMPLETE_FIELDS, errors);
+  const code = validateSingleString(payload, 'code', errors);
+  return { value: code === null ? null : { code }, errors };
 }

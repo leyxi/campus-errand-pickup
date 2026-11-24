@@ -80,6 +80,15 @@ th { font-weight: 500; color: var(--muted); }
   cursor: pointer;
 }
 .row-action:hover { background: #f1efe8; }
+.row-code {
+  width: 96px;
+  margin-right: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+}
 #refresh-button {
   width: auto;
   grid-column: auto;

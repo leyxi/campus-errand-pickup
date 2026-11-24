@@ -7,10 +7,17 @@ import {
   ROLES,
   VIEWS,
   validateAdvance,
+  validateComplete,
   validateCreate,
   validateCreateUser,
 } from './contract.js';
-import { advanceErrand, claimErrand, createErrand, listErrands } from './errands.js';
+import {
+  advanceErrand,
+  claimErrand,
+  completeErrand,
+  createErrand,
+  listErrands,
+} from './errands.js';
 import { listMessages } from './messages.js';
 import { createUser, findActiveUser, listUsers, userExists } from './users.js';
 
@@ -33,6 +40,7 @@ const INVALID_IDENTITY_ERRORS = ['当前身份无效'];
 const ADMIN_BLOCKED_ERRORS = ['管理员不参与正常代取流程'];
 const CLAIM_PATH = /^\/api\/errands\/(\d+)\/claim$/;
 const ADVANCE_PATH = /^\/api\/errands\/(\d+)\/advance$/;
+const COMPLETE_PATH = /^\/api\/errands\/(\d+)\/complete$/;
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -171,6 +179,31 @@ export function createAppServer(context) {
           return sendErrors(res, 403, ['只有接单人可以推进状态']);
         }
         if (result.outcome === 'illegal') return sendErrors(res, 409, ['非法状态流转']);
+        if (result.outcome === 'stale') {
+          return sendErrors(res, 409, ['状态已变化，请刷新后重试']);
+        }
+        return sendJson(res, 200, result.detail);
+      }
+
+      const complete = req.method === 'POST' && COMPLETE_PATH.exec(url.pathname);
+      if (complete) {
+        const user = requireCampusUser(req, res, context);
+        if (!user) return;
+        const parsed = await parseBody(req, res);
+        if (!parsed.ok) return;
+        const { value, errors } = validateComplete(parsed.payload);
+        if (errors.length) return sendErrors(res, 400, errors);
+        const result = completeErrand(context, Number(complete[1]), user.id, value.code);
+        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
+        if (result.outcome === 'not-assignee') {
+          return sendErrors(res, 403, ['只有接单人可以确认完成']);
+        }
+        if (result.outcome === 'not-delivered') {
+          return sendErrors(res, 409, ['只有已送达的代取单可以确认完成']);
+        }
+        if (result.outcome === 'wrong-code') {
+          return sendErrors(res, 400, ['送达确认码不正确，请重试']);
+        }
         if (result.outcome === 'stale') {
           return sendErrors(res, 409, ['状态已变化，请刷新后重试']);
         }
