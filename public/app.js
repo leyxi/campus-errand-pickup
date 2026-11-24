@@ -1,4 +1,6 @@
-const COLUMNS = ['id', 'status', 'pickupPoint', 'deliveryPoint', 'reward', 'createdAt'];
+import { SUMMARY_FIELDS, VIEWS } from '/contract.js';
+
+const COLUMNS = SUMMARY_FIELDS;
 const LABELS = {
   id: '编号',
   status: '状态',
@@ -49,8 +51,8 @@ function renderList(targetId, rows) {
 
 async function loadLists() {
   const [hallResponse, mineResponse] = await Promise.all([
-    fetch('/api/errands?view=hall'),
-    fetch('/api/errands?view=mine'),
+    fetch(`/api/errands?view=${VIEWS.HALL}`),
+    fetch(`/api/errands?view=${VIEWS.MINE}`),
   ]);
   renderList('hall-list', await hallResponse.json());
   renderList('mine-list', await mineResponse.json());

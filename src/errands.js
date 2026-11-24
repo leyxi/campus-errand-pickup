@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
-import { toSummary } from './contract.js';
-import { STATES } from './domain/states.js';
+import { toSummary, VIEWS } from './contract.js';
+import { INITIAL_STATE } from './domain/states.js';
 
 const INSERT_SQL = `
   INSERT INTO errand_order
@@ -13,22 +13,11 @@ function generateDeliveryCode() {
   return String(randomInt(0, 1_000_000)).padStart(6, '0');
 }
 
-function rowToSummary(row) {
-  return toSummary({
-    id: row.id,
-    status: row.status,
-    pickupPoint: row.pickup_point,
-    deliveryPoint: row.delivery_point,
-    reward: row.reward,
-    createdAt: row.created_at,
-  });
-}
-
-export function createErrand(db, value, publisherId) {
+export function createErrand({ db, publisherId }, value) {
   const now = new Date().toISOString();
   const result = db.prepare(INSERT_SQL).run(
     publisherId,
-    STATES[0],
+    INITIAL_STATE,
     value.pickupPoint,
     value.deliveryPoint,
     value.pickupCode,
@@ -42,16 +31,16 @@ export function createErrand(db, value, publisherId) {
   const row = db
     .prepare('SELECT * FROM errand_order WHERE id = ?')
     .get(Number(result.lastInsertRowid));
-  return rowToSummary(row);
+  return toSummary(row);
 }
 
-export function listErrands(db, view, publisherId) {
-  const rows = view === 'mine'
+export function listErrands({ db, publisherId }, view) {
+  const rows = view === VIEWS.MINE
     ? db.prepare(
         'SELECT * FROM errand_order WHERE publisher_id = ? ORDER BY created_at DESC, id DESC',
       ).all(publisherId)
     : db.prepare(
-        "SELECT * FROM errand_order WHERE status = '待接单' ORDER BY created_at DESC, id DESC",
-      ).all();
-  return rows.map(rowToSummary);
+        'SELECT * FROM errand_order WHERE status = ? ORDER BY created_at DESC, id DESC',
+      ).all(INITIAL_STATE);
+  return rows.map(toSummary);
 }

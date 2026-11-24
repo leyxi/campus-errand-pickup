@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SUMMARY_FIELDS } from '../src/contract.js';
+import { SUMMARY_FIELDS, VIEWS } from '../src/contract.js';
 import { ensureDefaultUser, openDatabase } from '../src/db.js';
-import { STATES } from '../src/domain/states.js';
+import { INITIAL_STATE, STATES } from '../src/domain/states.js';
 import { createAppServer } from '../src/server.js';
 
 let tempDir;
@@ -69,17 +69,17 @@ test('发布一条代取单返回 201，且只回摘要字段', async () => {
   const { response, body } = await post(validPayload());
   assert.equal(response.status, 201);
   assert.deepEqual(Object.keys(body).sort(), [...SUMMARY_FIELDS].sort());
-  assert.equal(body.status, STATES[0]);
+  assert.equal(body.status, INITIAL_STATE);
   assert.equal(typeof body.id, 'number');
   assert.equal(body.reward, 3);
 });
 
-test('待接单大厅与发单 tab 都能看到该单，且都不含取件信息', async () => {
+test('待接单大厅与发单 tab 都显示待接单，且都不含取件信息', async () => {
   const created = (await post(validPayload())).body;
-  const hall = await getList('hall');
-  const mine = await getList('mine');
-  assert.ok(hall.some((row) => row.id === created.id));
-  assert.ok(mine.some((row) => row.id === created.id));
+  const hall = await getList(VIEWS.HALL);
+  const mine = await getList(VIEWS.MINE);
+  assert.equal(hall.find((row) => row.id === created.id)?.status, INITIAL_STATE);
+  assert.equal(mine.find((row) => row.id === created.id)?.status, INITIAL_STATE);
   for (const row of [...hall, ...mine]) {
     for (const field of SENSITIVE_FIELDS) {
       assert.equal(Object.hasOwn(row, field), false, `响应不应含 ${field}`);
@@ -94,7 +94,7 @@ test('刷新后仍在：重新打开同一数据库文件仍查得到', async ()
   await new Promise((resolve) => secondServer.listen(0, '127.0.0.1', resolve));
   try {
     const response = await fetch(
-      `http://127.0.0.1:${secondServer.address().port}/api/errands?view=hall`,
+      `http://127.0.0.1:${secondServer.address().port}/api/errands?view=${VIEWS.HALL}`,
     );
     const rows = await response.json();
     assert.ok(rows.some((row) => row.id === created.id));
@@ -105,22 +105,27 @@ test('刷新后仍在：重新打开同一数据库文件仍查得到', async ()
 });
 
 test('缺字段返回 400 且不落库', async () => {
-  const beforeCount = (await getList('hall')).length;
+  const beforeCount = (await getList(VIEWS.HALL)).length;
   const payload = validPayload();
   delete payload.shelfNo;
   const { response, body } = await post(payload);
   assert.equal(response.status, 400);
   assert.ok(body.errors.some((error) => error.includes('shelfNo')));
-  assert.equal((await getList('hall')).length, beforeCount);
+  assert.equal((await getList(VIEWS.HALL)).length, beforeCount);
 });
 
-test('契约守卫：客户端注入状态被拒绝，创建结果恒为待接单', async () => {
+test('契约守卫：注入状态被拒、无任何流转入口，状态恒为待接单', async () => {
   const injected = await post({ ...validPayload(), status: '已完成' });
   assert.equal(injected.response.status, 400);
   assert.ok(injected.body.errors.some((error) => error.includes('status')));
 
   const created = (await post(validPayload())).body;
-  assert.equal(created.status, STATES[0]);
+  for (const method of ['PATCH', 'PUT', 'DELETE']) {
+    const response = await fetch(`${base}/api/errands/${created.id}`, { method });
+    assert.equal(response.status, 404, `${method} 不应提供状态流转入口`);
+  }
+  const hall = await getList(VIEWS.HALL);
+  assert.equal(hall.find((row) => row.id === created.id)?.status, INITIAL_STATE);
   assert.equal(STATES.length, 6);
 });
 
@@ -148,4 +153,13 @@ test('首页可访问，含发布表单与待接单大厅', async () => {
   const html = await response.text();
   assert.match(html, /发布代取单/);
   assert.match(html, /待接单大厅/);
+});
+
+test('契约模块作为静态资源供前端复用，避免字段清单重复', async () => {
+  const response = await fetch(`${base}/contract.js`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /javascript/);
+  const source = await response.text();
+  assert.match(source, /export const SUMMARY_FIELDS/);
+  assert.match(source, /export const VIEWS/);
 });

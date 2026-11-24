@@ -19,18 +19,24 @@ export const FORBIDDEN_CLIENT_FIELDS = Object.freeze([
   'updatedAt',
 ]);
 
-export const SUMMARY_FIELDS = Object.freeze([
-  'id',
-  'status',
-  'pickupPoint',
-  'deliveryPoint',
-  'reward',
-  'createdAt',
-]);
+export const VIEWS = Object.freeze({ HALL: 'hall', MINE: 'mine' });
+
+const ROW_TO_FIELD = Object.freeze({
+  id: 'id',
+  status: 'status',
+  pickupPoint: 'pickup_point',
+  deliveryPoint: 'delivery_point',
+  reward: 'reward',
+  createdAt: 'created_at',
+});
+
+export const SUMMARY_FIELDS = Object.freeze(Object.keys(ROW_TO_FIELD));
 
 export function toSummary(row) {
   const summary = {};
-  for (const field of SUMMARY_FIELDS) summary[field] = row[field];
+  for (const [field, column] of Object.entries(ROW_TO_FIELD)) {
+    summary[field] = row[column];
+  }
   return summary;
 }
 
