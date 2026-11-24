@@ -1,28 +1,47 @@
 # 校园跑腿代取系统 (Campus Errand Pickup Service)
 
-一个面向校园场景的跑腿代取服务系统。
+一个面向校园场景的跑腿代取服务系统。课程设计 / 毕设原型：本地演示一条完整闭环，不上线、不接真实支付。
 
 ## 项目状态
 
-设计阶段已收口，实现按 `.scratch/campus-errand/issues/` 里的票逐步推进。当前已完成 01（契约冻结与最小闭环）、02（演示用身份切换）、03（完整发布与待接单大厅摘要）、04（站内消息）、05（抢单与状态推进）、06（送达确认码与完成）、07（取消与管理员纠纷仲裁）。下一张是 08（演示剧本与全量回归收口）。
+八张垂直切片票 `01`～`08` 已全部完成，设计与实现均已收口。实现进度与验收清单见 `.scratch/campus-errand/issues/`。
 
-## 快速开始
+## 零安装启动
 
-需要 Node.js 22.5+，无需安装任何依赖：
+需要 Node.js **22.5+**。项目只用 Node 内置能力（`node:http`、`node:sqlite`、原生 ES Modules），**没有 npm 依赖**，克隆后不需要 `npm install`：
 
 ```bash
-npm start        # 启动本地服务，默认 http://127.0.0.1:3000
-npm test         # 跑领域规则回归测试（node --test）
+git clone git@github.com:leyxi/campus-errand-pickup.git
+cd campus-errand-pickup
+npm start              # 启动本地服务，默认 http://127.0.0.1:3000
 ```
 
-启动后打开首页即可发布代取单，并在「待接单大厅」与「我的代取单 · 发单」看到它。数据存于 `data/errand.db`，该文件已被 git 忽略。可用 `PORT` 与 `ERRAND_DB` 环境变量改端口和数据库路径。
+`npm start` 等价于 `node src/main.js`。数据写入 `data/errand.db`（运行期文件，已被 git 忽略）；首次启动会自动建表并预置三个校园用户与一个管理员。可用 `PORT` 改端口、用 `ERRAND_DB` 改数据库路径，例如 `PORT=8080 ERRAND_DB=:memory: npm start` 可在内存里跑一次干净的演示。
 
 首次启动会打印一条 `ExperimentalWarning: SQLite is an experimental feature`，这是 Node 22 内置 `node:sqlite` 的预期行为，不影响功能。
+
+## 回归测试
+
+```bash
+node --test     # 直接跑，一条命令跑完全部领域规则回归测试
+npm test        # 等价写法
+```
+
+测试全部通过真实 HTTP 请求打到临时 SQLite 实例，不依赖浏览器、不需要额外安装；测试脚手架见 `test/`。
+
+## 如何演示
+
+完整的点击剧本、异常出口与验收清单见 **[`docs/DEMO.md`]**：`docs/DEMO.md`。核心链路是
+
+> U1 发单 → U2 抢单（U3 抢同一条失败）→ 已取件 → 已送达 → U1 交出送达确认码 → U2 输码完成
+
+另外包含一次待接单取消、一次提请纠纷与管理员仲裁、账号禁用，以及输错送达确认码后的重试。
 
 ## 设计文档
 
 - 术语表：`GLOSSARY.md`
-- 架构决策：`docs/adr/`
+- 架构决策：`docs/adr/`（ADR-0001 ～ ADR-0011）
 - 规格说明：`.scratch/campus-errand/spec.md`
 - 实现票：`.scratch/campus-errand/issues/`
+- 演示剧本：`docs/DEMO.md`
 - 项目交接：`PROJECT_HANDOFF.md`
