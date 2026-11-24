@@ -1,3 +1,7 @@
+export const ROLES = Object.freeze({ CAMPUS_USER: '校园用户', ADMIN: '管理员' });
+
+export const IDENTITY_HEADER = 'x-campus-user-id';
+
 export const TEXT_FIELDS = Object.freeze([
   'pickupPoint',
   'deliveryPoint',
@@ -21,7 +25,7 @@ export const FORBIDDEN_CLIENT_FIELDS = Object.freeze([
 
 export const VIEWS = Object.freeze({ HALL: 'hall', MINE: 'mine' });
 
-const ROW_TO_FIELD = Object.freeze({
+const ERRAND_ROW_TO_FIELD = Object.freeze({
   id: 'id',
   status: 'status',
   pickupPoint: 'pickup_point',
@@ -30,15 +34,41 @@ const ROW_TO_FIELD = Object.freeze({
   createdAt: 'created_at',
 });
 
-export const SUMMARY_FIELDS = Object.freeze(Object.keys(ROW_TO_FIELD));
+const USER_ROW_TO_FIELD = Object.freeze({
+  id: 'id',
+  displayName: 'display_name',
+  role: 'role',
+});
 
-export function toSummary(row) {
-  const summary = {};
-  for (const [field, column] of Object.entries(ROW_TO_FIELD)) {
-    summary[field] = row[column];
-  }
-  return summary;
+const MESSAGE_ROW_TO_FIELD = Object.freeze({
+  id: 'id',
+  errandId: 'errand_id',
+  body: 'body',
+  createdAt: 'created_at',
+});
+
+export const SUMMARY_FIELDS = Object.freeze(Object.keys(ERRAND_ROW_TO_FIELD));
+export const USER_FIELDS = Object.freeze(Object.keys(USER_ROW_TO_FIELD));
+export const MESSAGE_FIELDS = Object.freeze(Object.keys(MESSAGE_ROW_TO_FIELD));
+
+function project(row, mapping) {
+  const result = {};
+  for (const [field, column] of Object.entries(mapping)) result[field] = row[column];
+  return result;
 }
+
+export const toSummary = (row) => project(row, ERRAND_ROW_TO_FIELD);
+export const toUserSummary = (row) => project(row, USER_ROW_TO_FIELD);
+export const toMessageSummary = (row) => project(row, MESSAGE_ROW_TO_FIELD);
+
+export const CREATE_USER_FIELDS = Object.freeze([
+  'studentNo',
+  'campusEmail',
+  'displayName',
+]);
+
+const STUDENT_NO_PATTERN = /^\d{6,12}$/;
+const CAMPUS_EMAIL_PATTERN = /^[^@\s]+@campus\.edu$/;
 
 export function validateCreate(payload) {
   const errors = [];
@@ -70,6 +100,37 @@ export function validateCreate(payload) {
     errors.push('reward 必须是非负有限数字');
   } else {
     value.reward = reward;
+  }
+
+  return { value: errors.length ? null : value, errors };
+}
+
+export function validateCreateUser(payload) {
+  const errors = [];
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { value: null, errors: ['请求体必须是 JSON 对象'] };
+  }
+
+  for (const key of Object.keys(payload)) {
+    if (!CREATE_USER_FIELDS.includes(key)) errors.push(`未知字段 ${key}`);
+  }
+
+  const value = {};
+  const { studentNo, campusEmail, displayName } = payload;
+  if (typeof studentNo !== 'string' || !STUDENT_NO_PATTERN.test(studentNo.trim())) {
+    errors.push('studentNo 必须是 6-12 位数字');
+  } else {
+    value.studentNo = studentNo.trim();
+  }
+  if (typeof campusEmail !== 'string' || !CAMPUS_EMAIL_PATTERN.test(campusEmail.trim())) {
+    errors.push('campusEmail 必须是 @campus.edu 结尾的校园邮箱');
+  } else {
+    value.campusEmail = campusEmail.trim();
+  }
+  if (typeof displayName !== 'string' || displayName.trim() === '') {
+    errors.push('displayName 必须是非空字符串');
+  } else {
+    value.displayName = displayName.trim();
   }
 
   return { value: errors.length ? null : value, errors };

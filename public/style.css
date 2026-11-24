@@ -53,6 +53,29 @@ th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: 
 th { font-weight: 500; color: var(--muted); }
 .empty { margin: 0; padding: 14px; color: var(--muted); font-size: 13px; background: #fff; }
 
+.identity-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 13px;
+}
+.identity-bar select {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+}
+.identity-bar #identity-note { color: var(--muted); }
+#refresh-button {
+  width: auto;
+  grid-column: auto;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
 @media (max-width: 640px) {
   form { grid-template-columns: 1fr; }
   body { padding: 0 14px 32px; }

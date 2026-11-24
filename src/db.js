@@ -1,10 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
+import { ROLES, toUserSummary } from './contract.js';
 
-export const DEFAULT_USER = Object.freeze({
-  studentNo: '20260001',
-  campusEmail: 'demo@campus.edu',
-  displayName: '校园用户 U1',
-});
+export const SEED_USERS = Object.freeze([
+  Object.freeze({ studentNo: '20260001', campusEmail: 'u1@campus.edu', displayName: '校园用户 U1', role: ROLES.CAMPUS_USER }),
+  Object.freeze({ studentNo: '20260002', campusEmail: 'u2@campus.edu', displayName: '校园用户 U2', role: ROLES.CAMPUS_USER }),
+  Object.freeze({ studentNo: '20260003', campusEmail: 'u3@campus.edu', displayName: '校园用户 U3', role: ROLES.CAMPUS_USER }),
+  Object.freeze({ studentNo: '90000001', campusEmail: 'admin@campus.edu', displayName: '管理员', role: ROLES.ADMIN }),
+]);
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS campus_user (
@@ -50,23 +52,23 @@ export function openDatabase(file) {
   return db;
 }
 
-export function ensureDefaultUser(db) {
-  const existing = db
-    .prepare('SELECT id FROM campus_user WHERE student_no = ?')
-    .get(DEFAULT_USER.studentNo);
-  if (existing) return existing.id;
+export function ensureSeedUsers(db) {
+  const now = new Date().toISOString();
+  const insert = db.prepare(`
+    INSERT OR IGNORE INTO campus_user
+      (student_no, campus_email, display_name, role, disabled, created_at)
+    VALUES (?, ?, ?, ?, 0, ?)
+  `);
+  for (const user of SEED_USERS) {
+    insert.run(user.studentNo, user.campusEmail, user.displayName, user.role, now);
+  }
+  return listUserRows(db).map(toUserSummary);
+}
 
-  const result = db
-    .prepare(`
-      INSERT INTO campus_user
-        (student_no, campus_email, display_name, role, disabled, created_at)
-      VALUES (?, ?, ?, '校园用户', 0, ?)
-    `)
-    .run(
-      DEFAULT_USER.studentNo,
-      DEFAULT_USER.campusEmail,
-      DEFAULT_USER.displayName,
-      new Date().toISOString(),
-    );
-  return Number(result.lastInsertRowid);
+export function ensureDefaultUser(db) {
+  return ensureSeedUsers(db).find((user) => user.role === ROLES.CAMPUS_USER).id;
+}
+
+export function listUserRows(db) {
+  return db.prepare('SELECT * FROM campus_user ORDER BY id').all();
 }

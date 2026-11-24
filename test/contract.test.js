@@ -160,6 +160,13 @@ test('契约模块作为静态资源供前端复用，避免字段清单重复',
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /javascript/);
   const source = await response.text();
-  assert.match(source, /export const SUMMARY_FIELDS/);
-  assert.match(source, /export const VIEWS/);
+  for (const symbol of [
+    'SUMMARY_FIELDS',
+    'MESSAGE_FIELDS',
+    'VIEWS',
+    'ROLES',
+    'IDENTITY_HEADER',
+  ]) {
+    assert.match(source, new RegExp(`export const ${symbol}`), `前端依赖 ${symbol}`);
+  }
 });

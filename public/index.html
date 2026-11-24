@@ -9,7 +9,13 @@
 <body>
   <header>
     <h1>校园跑腿代取系统</h1>
-    <p>课程设计原型 · 当前身份：校园用户 U1（演示）</p>
+    <p>课程设计原型 · 演示用身份切换，无需登录</p>
+    <div class="identity-bar">
+      <label for="identity-switch">当前身份</label>
+      <select id="identity-switch"></select>
+      <span id="identity-note"></span>
+      <button id="refresh-button" type="button">刷新</button>
+    </div>
   </header>
 
   <main>
@@ -29,6 +35,18 @@
     </section>
 
     <section>
+      <h2>新建账号</h2>
+      <p class="hint">学号为 6-12 位数字，校园邮箱须以 @campus.edu 结尾；不设置密码。</p>
+      <form id="user-form">
+        <label>学号<input name="studentNo" required inputmode="numeric" placeholder="例如：20260101"></label>
+        <label>校园邮箱<input name="campusEmail" required type="email" placeholder="例如：new@campus.edu"></label>
+        <label>显示名<input name="displayName" required placeholder="例如：校园用户 U4"></label>
+        <button type="submit">新建校园用户</button>
+      </form>
+      <p id="user-form-message" role="status"></p>
+    </section>
+
+    <section>
       <h2>待接单大厅</h2>
       <p class="hint">只显示摘要，取件信息不会出现在大厅。</p>
       <div id="hall-list"></div>
@@ -37,6 +55,12 @@
     <section>
       <h2>我的代取单 · 发单</h2>
       <div id="mine-list"></div>
+    </section>
+
+    <section>
+      <h2>站内消息</h2>
+      <p class="hint">按时间倒序，只显示当前身份的消息；点「刷新」或刷新页面获取最新状态。</p>
+      <div id="message-list"></div>
     </section>
   </main>
 

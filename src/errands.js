@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { toSummary, VIEWS } from './contract.js';
 import { INITIAL_STATE } from './domain/states.js';
+import { recordMessage } from './messages.js';
 
 const INSERT_SQL = `
   INSERT INTO errand_order
@@ -13,7 +14,7 @@ function generateDeliveryCode() {
   return String(randomInt(0, 1_000_000)).padStart(6, '0');
 }
 
-export function createErrand({ db, publisherId }, value) {
+export function createErrand({ db }, value, publisherId) {
   const now = new Date().toISOString();
   const result = db.prepare(INSERT_SQL).run(
     publisherId,
@@ -31,10 +32,12 @@ export function createErrand({ db, publisherId }, value) {
   const row = db
     .prepare('SELECT * FROM errand_order WHERE id = ?')
     .get(Number(result.lastInsertRowid));
-  return toSummary(row);
+  const summary = toSummary(row);
+  recordMessage(db, publisherId, summary.id, `代取单 #${summary.id} 已发布，状态：${summary.status}`);
+  return summary;
 }
 
-export function listErrands({ db, publisherId }, view) {
+export function listErrands({ db }, view, publisherId) {
   const rows = view === VIEWS.MINE
     ? db.prepare(
         'SELECT * FROM errand_order WHERE publisher_id = ? ORDER BY created_at DESC, id DESC',
