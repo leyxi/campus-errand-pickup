@@ -3,16 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  IDENTITY_HEADER,
-  MESSAGE_FIELDS,
-  ROLES,
-  USER_FIELDS,
-  VIEWS,
-} from '../src/contract.js';
+import { IDENTITY_HEADER, ROLES, VIEWS } from '../src/contract.js';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { INITIAL_STATE } from '../src/domain/states.js';
 import { createAppServer } from '../src/server.js';
+
+const EXPECTED_USER_FIELDS = ['id', 'displayName', 'role'];
+const EXPECTED_MESSAGE_FIELDS = ['id', 'errandId', 'body', 'createdAt'];
 
 let tempDir;
 let db;
@@ -92,74 +89,92 @@ async function getMessages(userId) {
     .then((response) => response.json());
 }
 
-test('预置身份列表：3 个校园用户 + 1 个管理员，且不含凭据字段', async () => {
-  const response = await fetch(`${base}/api/users`);
-  assert.equal(response.status, 200);
-  const users = await response.json();
-  assert.equal(users.length, 4);
+test('预置身份包含 3 个校园用户与 1 个管理员', async () => {
+  const users = await getUsers();
   assert.equal(users.filter((user) => user.role === ROLES.CAMPUS_USER).length, 3);
   assert.equal(users.filter((user) => user.role === ROLES.ADMIN).length, 1);
-  for (const user of users) {
-    assert.deepEqual(Object.keys(user).sort(), [...USER_FIELDS].sort());
+});
+
+test('身份响应字段形状固定', async () => {
+  for (const user of await getUsers()) {
+    assert.deepEqual(Object.keys(user).sort(), [...EXPECTED_USER_FIELDS].sort());
+  }
+});
+
+test('身份响应不含密码、哈希、令牌或会话字段', async () => {
+  for (const user of await getUsers()) {
     for (const field of ['password', 'passwordHash', 'token', 'session']) {
       assert.equal(Object.hasOwn(user, field), false);
     }
   }
 });
 
-test('切换身份后代取单归属正确，发单 tab 只显示自己的', async () => {
+test('发单 tab 只显示当前身份发布的代取单', async () => {
   const a = (await postErrand(u1.id)).body;
   const b = (await postErrand(u2.id)).body;
-
   const mineU1 = await getList(u1.id, VIEWS.MINE);
   const mineU2 = await getList(u2.id, VIEWS.MINE);
   assert.ok(mineU1.some((row) => row.id === a.id));
   assert.equal(mineU1.some((row) => row.id === b.id), false);
   assert.ok(mineU2.some((row) => row.id === b.id));
   assert.equal(mineU2.some((row) => row.id === a.id), false);
-
-  const hall = await getList(u1.id, VIEWS.HALL);
-  assert.ok(hall.some((row) => row.id === a.id));
-  assert.ok(hall.some((row) => row.id === b.id));
 });
 
-test('新建账号：格式校验有明确提示，非法输入不落库，合法输入出现在列表', async () => {
-  const beforeCount = (await getUsers()).length;
-
-  const badNo = await postUser({ studentNo: 'abc', campusEmail: 'x@campus.edu', displayName: 'X' });
-  assert.equal(badNo.response.status, 400);
-  assert.ok(badNo.body.errors.some((error) => error.includes('studentNo')));
-
-  const badEmail = await postUser({ studentNo: '20269999', campusEmail: 'x@gmail.com', displayName: 'X' });
-  assert.equal(badEmail.response.status, 400);
-  assert.ok(badEmail.body.errors.some((error) => error.includes('campusEmail')));
-  assert.equal((await getUsers()).length, beforeCount);
-
-  const created = await postUser({ studentNo: '20268888', campusEmail: 'new@campus.edu', displayName: '校园用户 U4' });
-  assert.equal(created.response.status, 201);
-  assert.deepEqual(Object.keys(created.body).sort(), [...USER_FIELDS].sort());
-  assert.equal(created.body.role, ROLES.CAMPUS_USER);
-
-  const users = await getUsers();
-  assert.equal(users.length, beforeCount + 1);
-  assert.ok(users.some((user) => user.displayName === '校园用户 U4'));
+test('待接单大厅对所有身份可见', async () => {
+  const created = (await postErrand(u1.id)).body;
+  const hallFromU2 = await getList(u2.id, VIEWS.HALL);
+  assert.ok(hallFromU2.some((row) => row.id === created.id));
 });
 
-test('重复学号或校园邮箱返回 400', async () => {
-  const payload = { studentNo: '20267777', campusEmail: 'dup@campus.edu', displayName: '首个' };
-  assert.equal((await postUser(payload)).response.status, 201);
-
-  const sameNo = await postUser({ ...payload, campusEmail: 'dup2@campus.edu', displayName: '重复学号' });
-  assert.equal(sameNo.response.status, 400);
-  assert.ok(sameNo.body.errors.some((error) => error.includes('已存在')));
-
-  const sameEmail = await postUser({ ...payload, studentNo: '20267778', displayName: '重复邮箱' });
-  assert.equal(sameEmail.response.status, 400);
+test('非法学号返回明确提示', async () => {
+  const result = await postUser({ studentNo: 'abc', campusEmail: 'bad1@campus.edu' });
+  assert.equal(result.response.status, 400);
+  assert.ok(result.body.errors.some((error) => error.includes('studentNo')));
 });
 
-test('管理员身份存在但不参与正常代取流程，且无管理操作入口', async () => {
-  const denied = await postErrand(admin.id);
-  assert.equal(denied.response.status, 403);
+test('非法校园邮箱返回明确提示', async () => {
+  const result = await postUser({ studentNo: '20269999', campusEmail: 'x@gmail.com' });
+  assert.equal(result.response.status, 400);
+  assert.ok(result.body.errors.some((error) => error.includes('campusEmail')));
+});
+
+test('格式校验失败不落库', async () => {
+  const before = (await getUsers()).length;
+  await postUser({ studentNo: 'nope', campusEmail: 'bad2@campus.edu' });
+  assert.equal((await getUsers()).length, before);
+});
+
+test('只填学号与校园邮箱即可创建账号', async () => {
+  const result = await postUser({ studentNo: '20268888', campusEmail: 'new@campus.edu' });
+  assert.equal(result.response.status, 201);
+  assert.ok((await getUsers()).some((user) => user.id === result.body.id));
+});
+
+test('新建账号默认成为校园用户', async () => {
+  const result = await postUser({ studentNo: '20268889', campusEmail: 'new2@campus.edu' });
+  assert.equal(result.body.role, ROLES.CAMPUS_USER);
+  assert.ok(result.body.displayName.length > 0);
+});
+
+test('重复学号被拒绝', async () => {
+  assert.equal((await postUser({ studentNo: '20267777', campusEmail: 'dup-a@campus.edu' })).response.status, 201);
+  const duplicate = await postUser({ studentNo: '20267777', campusEmail: 'dup-b@campus.edu' });
+  assert.equal(duplicate.response.status, 400);
+  assert.ok(duplicate.body.errors.some((error) => error.includes('已存在')));
+});
+
+test('重复校园邮箱被拒绝', async () => {
+  assert.equal((await postUser({ studentNo: '20267778', campusEmail: 'dup-mail@campus.edu' })).response.status, 201);
+  const duplicate = await postUser({ studentNo: '20267779', campusEmail: 'dup-mail@campus.edu' });
+  assert.equal(duplicate.response.status, 400);
+});
+
+test('管理员不能发布代取单', async () => {
+  const result = await postErrand(admin.id);
+  assert.equal(result.response.status, 403);
+});
+
+test('管理员身份不提供管理操作入口', async () => {
   const response = await fetch(`${base}/api/admin`, as(admin.id));
   assert.equal(response.status, 404);
 });
@@ -171,41 +186,51 @@ test('无效身份请求返回 400', async () => {
   assert.equal(response.status, 400);
 });
 
-test('发布代取单后，发单人收到含单号与状态的站内消息', async () => {
+test('发布代取单后，发单人收到含代取单标识与新状态的站内消息', async () => {
   const created = (await postErrand(u1.id)).body;
-  const messages = await getMessages(u1.id);
-  const found = messages.find((message) => message.errandId === created.id);
+  const found = (await getMessages(u1.id)).find((message) => message.errandId === created.id);
   assert.ok(found);
   assert.ok(found.body.includes(`#${created.id}`));
   assert.ok(found.body.includes(INITIAL_STATE));
-  assert.deepEqual(Object.keys(found).sort(), [...MESSAGE_FIELDS].sort());
 });
 
-test('站内消息按时间倒序、按身份隔离，手动刷新后仍在', async () => {
+test('站内消息字段形状固定', async () => {
+  const created = (await postErrand(u1.id)).body;
+  const found = (await getMessages(u1.id)).find((message) => message.errandId === created.id);
+  assert.deepEqual(Object.keys(found).sort(), [...EXPECTED_MESSAGE_FIELDS].sort());
+});
+
+test('站内消息按时间倒序', async () => {
   const first = (await postErrand(u1.id)).body;
   const second = (await postErrand(u1.id)).body;
-
   const messages = await getMessages(u1.id);
   const firstIndex = messages.findIndex((message) => message.errandId === first.id);
   const secondIndex = messages.findIndex((message) => message.errandId === second.id);
   assert.ok(firstIndex >= 0 && secondIndex >= 0);
-  assert.ok(secondIndex < firstIndex, '后发布的代取单消息应排在前面');
-
-  const otherMessages = await getMessages(u2.id);
-  assert.equal(otherMessages.some((message) => message.errandId === first.id), false);
-
-  const refreshed = await getMessages(u1.id);
-  assert.ok(refreshed.some((message) => message.errandId === second.id));
+  assert.ok(secondIndex < firstIndex);
 });
 
-test('消息与代取单当前状态一致，且不提供推送类端点', async () => {
+test('站内消息按身份隔离', async () => {
+  const created = (await postErrand(u1.id)).body;
+  const others = await getMessages(u2.id);
+  assert.equal(others.some((message) => message.errandId === created.id), false);
+});
+
+test('手动刷新后站内消息仍在', async () => {
+  const created = (await postErrand(u3.id)).body;
+  assert.ok((await getMessages(u3.id)).some((message) => message.errandId === created.id));
+  assert.ok((await getMessages(u3.id)).some((message) => message.errandId === created.id));
+});
+
+test('消息内容与代取单当前状态一致', async () => {
   const created = (await postErrand(u3.id)).body;
   const hall = await getList(u1.id, VIEWS.HALL);
-  assert.equal(hall.find((row) => row.id === created.id).status, INITIAL_STATE);
+  const status = hall.find((row) => row.id === created.id).status;
+  const found = (await getMessages(u3.id)).find((message) => message.errandId === created.id);
+  assert.ok(found.body.includes(status));
+});
 
-  const messages = await getMessages(u3.id);
-  assert.ok(messages.find((message) => message.errandId === created.id).body.includes(INITIAL_STATE));
-
-  const stream = await fetch(`${base}/api/messages/stream`, as(u3.id));
-  assert.equal(stream.status, 404);
+test('不提供推送类端点', async () => {
+  const response = await fetch(`${base}/api/messages/stream`, as(u3.id));
+  assert.equal(response.status, 404);
 });

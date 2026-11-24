@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { toSummary, VIEWS } from './contract.js';
 import { INITIAL_STATE } from './domain/states.js';
-import { recordMessage } from './messages.js';
+import { recordStatusChange } from './messages.js';
 
 const INSERT_SQL = `
   INSERT INTO errand_order
@@ -33,7 +33,13 @@ export function createErrand({ db }, value, publisherId) {
     .prepare('SELECT * FROM errand_order WHERE id = ?')
     .get(Number(result.lastInsertRowid));
   const summary = toSummary(row);
-  recordMessage(db, publisherId, summary.id, `代取单 #${summary.id} 已发布，状态：${summary.status}`);
+
+  recordStatusChange(db, {
+    userId: publisherId,
+    errandId: summary.id,
+    fromState: null,
+    toState: summary.status,
+  });
   return summary;
 }
 

@@ -26,6 +26,8 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
 };
 const MAX_BODY_BYTES = 64 * 1024;
+const INVALID_BODY_ERRORS = ['请求体不是合法 JSON 或超过大小限制'];
+const INVALID_IDENTITY_ERRORS = ['当前身份无效'];
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -34,6 +36,10 @@ function sendJson(res, status, data) {
     'Content-Length': Buffer.byteLength(body),
   });
   res.end(body);
+}
+
+function sendErrors(res, status, errors) {
+  sendJson(res, status, { errors });
 }
 
 async function sendStatic(res, filePath) {
@@ -56,12 +62,27 @@ async function readJson(req) {
   return text.trim() === '' ? {} : JSON.parse(text);
 }
 
+async function parseBody(req, res) {
+  try {
+    return { ok: true, payload: await readJson(req) };
+  } catch {
+    sendErrors(res, 400, INVALID_BODY_ERRORS);
+    return { ok: false };
+  }
+}
+
 function resolveUser(req, { db, publisherId }) {
   const raw = req.headers[IDENTITY_HEADER];
   if (raw === undefined) return findActiveUser(db, publisherId);
   const id = Number(Array.isArray(raw) ? raw[0] : raw);
   if (!Number.isInteger(id) || id <= 0) return null;
   return findActiveUser(db, id);
+}
+
+function requireUser(req, res, context) {
+  const user = resolveUser(req, context);
+  if (!user) sendErrors(res, 400, INVALID_IDENTITY_ERRORS);
+  return user;
 }
 
 export function createAppServer(context) {
@@ -73,46 +94,38 @@ export function createAppServer(context) {
       }
 
       if (req.method === 'POST' && url.pathname === '/api/users') {
-        let payload;
-        try {
-          payload = await readJson(req);
-        } catch {
-          return sendJson(res, 400, { errors: ['请求体不是合法 JSON 或超过大小限制'] });
-        }
-        const { value, errors } = validateCreateUser(payload);
-        if (errors.length) return sendJson(res, 400, { errors });
+        const parsed = await parseBody(req, res);
+        if (!parsed.ok) return;
+        const { value, errors } = validateCreateUser(parsed.payload);
+        if (errors.length) return sendErrors(res, 400, errors);
         if (userExists(context.db, value)) {
-          return sendJson(res, 400, { errors: ['学号或校园邮箱已存在'] });
+          return sendErrors(res, 400, ['学号或校园邮箱已存在']);
         }
         return sendJson(res, 201, createUser(context.db, value));
       }
 
       if (req.method === 'GET' && url.pathname === '/api/messages') {
-        const user = resolveUser(req, context);
-        if (!user) return sendJson(res, 400, { errors: ['当前身份无效'] });
+        const user = requireUser(req, res, context);
+        if (!user) return;
         return sendJson(res, 200, listMessages(context.db, user.id));
       }
 
       if (req.method === 'POST' && url.pathname === '/api/errands') {
-        const user = resolveUser(req, context);
-        if (!user) return sendJson(res, 400, { errors: ['当前身份无效'] });
+        const user = requireUser(req, res, context);
+        if (!user) return;
         if (user.role !== ROLES.CAMPUS_USER) {
-          return sendJson(res, 403, { errors: ['管理员不参与正常代取流程'] });
+          return sendErrors(res, 403, ['管理员不参与正常代取流程']);
         }
-        let payload;
-        try {
-          payload = await readJson(req);
-        } catch {
-          return sendJson(res, 400, { errors: ['请求体不是合法 JSON 或超过大小限制'] });
-        }
-        const { value, errors } = validateCreate(payload);
-        if (errors.length) return sendJson(res, 400, { errors });
+        const parsed = await parseBody(req, res);
+        if (!parsed.ok) return;
+        const { value, errors } = validateCreate(parsed.payload);
+        if (errors.length) return sendErrors(res, 400, errors);
         return sendJson(res, 201, createErrand(context, value, user.id));
       }
 
       if (req.method === 'GET' && url.pathname === '/api/errands') {
-        const user = resolveUser(req, context);
-        if (!user) return sendJson(res, 400, { errors: ['当前身份无效'] });
+        const user = requireUser(req, res, context);
+        if (!user) return;
         const view = url.searchParams.get('view') === VIEWS.MINE ? VIEWS.MINE : VIEWS.HALL;
         return sendJson(res, 200, listErrands(context, view, user.id));
       }

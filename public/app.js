@@ -33,7 +33,7 @@ function apiFetch(path, options = {}) {
   return fetch(path, { ...options, headers });
 }
 
-function renderTable(targetId, rows, columns, labels, emptyText, formatter = {}) {
+function renderTable(targetId, rows, { columns, labels, emptyText, formatter = {} }) {
   const target = document.getElementById(targetId);
   target.replaceChildren();
 
@@ -73,12 +73,22 @@ function renderTable(targetId, rows, columns, labels, emptyText, formatter = {})
 
 function renderLists(hall, mine) {
   const formatter = { reward: (value) => `¥ ${Number(value).toFixed(2)}` };
-  renderTable('hall-list', hall, SUMMARY_FIELDS, COLUMN_LABELS, '暂无代取单', formatter);
-  renderTable('mine-list', mine, SUMMARY_FIELDS, COLUMN_LABELS, '暂无代取单', formatter);
+  const options = {
+    columns: SUMMARY_FIELDS,
+    labels: COLUMN_LABELS,
+    emptyText: '暂无代取单',
+    formatter,
+  };
+  renderTable('hall-list', hall, options);
+  renderTable('mine-list', mine, options);
 }
 
 function renderMessages(rows) {
-  renderTable('message-list', rows, MESSAGE_FIELDS, MESSAGE_LABELS, '暂无站内消息');
+  renderTable('message-list', rows, {
+    columns: MESSAGE_FIELDS,
+    labels: MESSAGE_LABELS,
+    emptyText: '暂无站内消息',
+  });
 }
 
 async function loadLists() {
@@ -177,7 +187,6 @@ document.getElementById('user-form').addEventListener('submit', async (event) =>
   const payload = {
     studentNo: data.get('studentNo'),
     campusEmail: data.get('campusEmail'),
-    displayName: data.get('displayName'),
   };
 
   try {

@@ -127,7 +127,9 @@ export function validateCreateUser(payload) {
   } else {
     value.campusEmail = campusEmail.trim();
   }
-  if (typeof displayName !== 'string' || displayName.trim() === '') {
+  if (displayName === undefined) {
+    value.displayName = `校园用户 ${value.studentNo ?? ''}`;
+  } else if (typeof displayName !== 'string' || displayName.trim() === '') {
     errors.push('displayName 必须是非空字符串');
   } else {
     value.displayName = displayName.trim();
