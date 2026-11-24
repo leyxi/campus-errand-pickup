@@ -24,10 +24,11 @@ npm start              # 启动本地服务，默认 http://127.0.0.1:3000
 
 ```bash
 node --test     # 直接跑，一条命令跑完全部领域规则回归测试
-npm test        # 等价写法
+npm test        # 先跑 npm run check 再做同上测试
+npm run check   # 术语 / 测试接缝 / ADR 编号 / 票状态的确定性检查
 ```
 
-测试全部通过真实 HTTP 请求打到临时 SQLite 实例，不依赖浏览器、不需要额外安装；测试脚手架见 `test/`。
+`npm run check` 是零依赖脚本（`scripts/check.mjs`），CI 也会跑它；`node --test` 保持纯测试命令不变。测试全部通过真实 HTTP 请求打到临时 SQLite 实例，不依赖浏览器、不需要额外安装；测试脚手架见 `test/`，评审判断项见 `CODING_STANDARDS.md`。
 
 ## 如何演示
 
@@ -40,7 +41,7 @@ npm test        # 等价写法
 ## 设计文档
 
 - 术语表：`GLOSSARY.md`
-- 架构决策：`docs/adr/`（ADR-0001 ～ ADR-0011）
+- 架构决策：`docs/adr/`（以目录为准）
 - 规格说明：`.scratch/campus-errand/spec.md`
 - 实现票：`.scratch/campus-errand/issues/`
 - 演示剧本：`docs/DEMO.md`

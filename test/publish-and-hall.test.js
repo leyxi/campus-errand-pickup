@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { IDENTITY_HEADER, ROLES, VIEWS } from '../src/contract.js';
+import { ROLES, VIEWS } from '../src/contract.js';
+import { as, validPayload } from '../scripts/support.mjs';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
 
@@ -38,24 +39,6 @@ after(async () => {
   if (db) db.close();
   if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => {});
 });
-
-function as(userId, options = {}) {
-  return {
-    ...options,
-    headers: { ...(options.headers ?? {}), [IDENTITY_HEADER]: String(userId) },
-  };
-}
-
-function validPayload() {
-  return {
-    pickupPoint: '校内快递驿站 A',
-    deliveryPoint: '3 号宿舍楼下',
-    pickupCode: '8-3-2041',
-    shelfNo: 'B12-07',
-    recipientName: '张三',
-    reward: 3,
-  };
-}
 
 async function post(payload, userId = u1.id) {
   const response = await fetch(`${base}/api/errands`, as(userId, {
@@ -116,7 +99,7 @@ test('大厅忽略筛选与分页参数，始终返回全量', async () => {
   assert.deepEqual(filtered.map((row) => row.id), plain.map((row) => row.id));
 });
 
-test('大厅响应保持 01 冻结的摘要形状', async () => {
+test('大厅响应保持 01 冻结形状', async () => {
   const created = (await post(validPayload())).body;
   const row = (await getHall()).find((item) => item.id === created.id);
   assert.deepEqual(Object.keys(row).sort(), [...EXPECTED_HALL_FIELDS].sort());

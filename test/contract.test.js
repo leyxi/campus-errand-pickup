@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { VIEWS } from '../src/contract.js';
+import { validPayload } from '../scripts/support.mjs';
 import { ensureDefaultUser, openDatabase } from '../src/db.js';
-import { INITIAL_STATE } from '../src/domain/states.js';
 import { createAppServer } from '../src/server.js';
 
 let tempDir;
@@ -43,17 +43,6 @@ after(async () => {
   if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => {});
 });
 
-function validPayload() {
-  return {
-    pickupPoint: '校内快递驿站 A',
-    deliveryPoint: '3 号宿舍楼下',
-    pickupCode: '8-3-2041',
-    shelfNo: 'B12-07',
-    recipientName: '张三',
-    reward: 3,
-  };
-}
-
 async function post(payload) {
   const response = await fetch(`${base}/api/errands`, {
     method: 'POST',
@@ -72,7 +61,7 @@ async function getList(view) {
 test('发布一条代取单返回 201 且不含取件信息', async () => {
   const { response, body } = await post(validPayload());
   assert.equal(response.status, 201);
-  assert.equal(body.status, INITIAL_STATE);
+  assert.equal(body.status, '待接单');
   assert.equal(typeof body.id, 'number');
   assert.equal(body.reward, 3);
   for (const field of REQUIRED_SUMMARY_FIELDS) {
@@ -86,13 +75,13 @@ test('发布一条代取单返回 201 且不含取件信息', async () => {
 test('待接单大厅显示待接单', async () => {
   const created = (await post(validPayload())).body;
   const hall = await getList(VIEWS.HALL);
-  assert.equal(hall.find((row) => row.id === created.id)?.status, INITIAL_STATE);
+  assert.equal(hall.find((row) => row.id === created.id)?.status, '待接单');
 });
 
 test('发单 tab 显示待接单', async () => {
   const created = (await post(validPayload())).body;
   const mine = await getList(VIEWS.MINE);
-  assert.equal(mine.find((row) => row.id === created.id)?.status, INITIAL_STATE);
+  assert.equal(mine.find((row) => row.id === created.id)?.status, '待接单');
 });
 
 test('待接单大厅响应不含取件信息与送达确认码', async () => {
@@ -144,7 +133,7 @@ test('契约守卫：注入状态被拒、裸资源改写被拒，状态恒为�
     assert.equal(response.status, 404, `${method} 不应允许裸资源改写`);
   }
   const hall = await getList(VIEWS.HALL);
-  assert.equal(hall.find((row) => row.id === created.id)?.status, INITIAL_STATE);
+  assert.equal(hall.find((row) => row.id === created.id)?.status, '待接单');
 });
 
 test('报酬必须是非负有限数字', async () => {

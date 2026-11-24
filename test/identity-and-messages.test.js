@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IDENTITY_HEADER, ROLES, VIEWS } from '../src/contract.js';
+import { as, validPayload } from '../scripts/support.mjs';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
-import { INITIAL_STATE } from '../src/domain/states.js';
 import { createAppServer } from '../src/server.js';
 
 const REQUIRED_USER_FIELDS = ['id', 'displayName', 'role'];
@@ -38,24 +38,6 @@ after(async () => {
   if (db) db.close();
   if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => {});
 });
-
-function as(userId, options = {}) {
-  return {
-    ...options,
-    headers: { ...(options.headers ?? {}), [IDENTITY_HEADER]: String(userId) },
-  };
-}
-
-function validPayload() {
-  return {
-    pickupPoint: '校内快递驿站 A',
-    deliveryPoint: '3 号宿舍楼下',
-    pickupCode: '8-3-2041',
-    shelfNo: 'B12-07',
-    recipientName: '张三',
-    reward: 3,
-  };
-}
 
 async function postErrand(userId, payload = validPayload()) {
   const response = await fetch(`${base}/api/errands`, as(userId, {
@@ -193,7 +175,7 @@ test('发布代取单后，发单人收到含代取单标识与新状态的站�
   const found = (await getMessages(u1.id)).find((message) => message.errandId === created.id);
   assert.ok(found);
   assert.ok(found.body.includes(`#${created.id}`));
-  assert.ok(found.body.includes(INITIAL_STATE));
+  assert.ok(found.body.includes('待接单'));
 });
 
 test('站内消息包含编号、代取单、内容与时间', async () => {

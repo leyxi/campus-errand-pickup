@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { IDENTITY_HEADER, ROLES, VIEWS } from '../src/contract.js';
+import { ROLES, VIEWS } from '../src/contract.js';
+import { as, validPayload } from '../scripts/support.mjs';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
 
@@ -33,24 +34,6 @@ after(async () => {
   if (db) db.close();
   if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => {});
 });
-
-function as(userId, options = {}) {
-  return {
-    ...options,
-    headers: { ...(options.headers ?? {}), [IDENTITY_HEADER]: String(userId) },
-  };
-}
-
-function validPayload() {
-  return {
-    pickupPoint: '校内快递驿站 A',
-    deliveryPoint: '3 号宿舍楼下',
-    pickupCode: '8-3-2041',
-    shelfNo: 'B12-07',
-    recipientName: '张三',
-    reward: 3,
-  };
-}
 
 async function publish(userId = publisher.id) {
   const response = await fetch(`${base}/api/errands`, as(userId, {
