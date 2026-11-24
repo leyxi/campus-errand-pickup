@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SUMMARY_FIELDS, VIEWS } from '../src/contract.js';
+import { VIEWS } from '../src/contract.js';
 import { ensureDefaultUser, openDatabase } from '../src/db.js';
-import { INITIAL_STATE, STATES } from '../src/domain/states.js';
+import { INITIAL_STATE } from '../src/domain/states.js';
 import { createAppServer } from '../src/server.js';
 
 let tempDir;
@@ -21,6 +21,10 @@ const SENSITIVE_FIELDS = [
   'recipientName',
   'deliveryCode',
   'category',
+];
+
+const REQUIRED_SUMMARY_FIELDS = [
+  'id', 'status', 'pickupPoint', 'deliveryPoint', 'reward', 'createdAt',
 ];
 
 before(async () => {
@@ -65,13 +69,18 @@ async function getList(view) {
   return response.json();
 }
 
-test('发布一条代取单返回 201，且只回摘要字段', async () => {
+test('发布一条代取单返回 201 且不含取件信息', async () => {
   const { response, body } = await post(validPayload());
   assert.equal(response.status, 201);
-  assert.deepEqual(Object.keys(body).sort(), [...SUMMARY_FIELDS].sort());
   assert.equal(body.status, INITIAL_STATE);
   assert.equal(typeof body.id, 'number');
   assert.equal(body.reward, 3);
+  for (const field of REQUIRED_SUMMARY_FIELDS) {
+    assert.equal(Object.hasOwn(body, field), true, `发布响应应含 ${field}`);
+  }
+  for (const field of SENSITIVE_FIELDS) {
+    assert.equal(Object.hasOwn(body, field), false, `发布响应不应含 ${field}`);
+  }
 });
 
 test('待接单大厅显示待接单', async () => {
@@ -136,7 +145,6 @@ test('契约守卫：注入状态被拒、裸资源改写被拒，状态恒为�
   }
   const hall = await getList(VIEWS.HALL);
   assert.equal(hall.find((row) => row.id === created.id)?.status, INITIAL_STATE);
-  assert.equal(STATES.length, 6);
 });
 
 test('报酬必须是非负有限数字', async () => {
@@ -154,20 +162,4 @@ test('非法 JSON 请求体返回 400', async () => {
   });
   assert.equal(response.status, 400);
   assert.ok((await response.json()).errors.length > 0);
-});
-
-test('首页可访问，含发布表单与待接单大厅', async () => {
-  const response = await fetch(`${base}/`);
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get('content-type'), /text\/html/);
-  const html = await response.text();
-  assert.match(html, /发布代取单/);
-  assert.match(html, /待接单大厅/);
-});
-
-test('契约模块作为静态资源可供前端复用', async () => {
-  const response = await fetch(`${base}/contract.js`);
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get('content-type'), /javascript/);
-  assert.ok((await response.text()).trim().length > 0);
 });

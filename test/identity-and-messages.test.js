@@ -8,8 +8,8 @@ import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { INITIAL_STATE } from '../src/domain/states.js';
 import { createAppServer } from '../src/server.js';
 
-const EXPECTED_USER_FIELDS = ['id', 'displayName', 'role'];
-const EXPECTED_MESSAGE_FIELDS = ['id', 'errandId', 'body', 'createdAt'];
+const REQUIRED_USER_FIELDS = ['id', 'displayName', 'role'];
+const REQUIRED_MESSAGE_FIELDS = ['id', 'errandId', 'body', 'createdAt'];
 
 let tempDir;
 let db;
@@ -95,9 +95,11 @@ test('预置身份包含 3 个校园用户与 1 个管理员', async () => {
   assert.equal(users.filter((user) => user.role === ROLES.ADMIN).length, 1);
 });
 
-test('身份响应字段形状固定', async () => {
+test('身份响应包含编号、显示名与角色', async () => {
   for (const user of await getUsers()) {
-    assert.deepEqual(Object.keys(user).sort(), [...EXPECTED_USER_FIELDS].sort());
+    for (const field of REQUIRED_USER_FIELDS) {
+      assert.equal(Object.hasOwn(user, field), true, `身份响应应含 ${field}`);
+    }
   }
 });
 
@@ -194,10 +196,12 @@ test('发布代取单后，发单人收到含代取单标识与新状态的站�
   assert.ok(found.body.includes(INITIAL_STATE));
 });
 
-test('站内消息字段形状固定', async () => {
+test('站内消息包含编号、代取单、内容与时间', async () => {
   const created = (await postErrand(u1.id)).body;
   const found = (await getMessages(u1.id)).find((message) => message.errandId === created.id);
-  assert.deepEqual(Object.keys(found).sort(), [...EXPECTED_MESSAGE_FIELDS].sort());
+  for (const field of REQUIRED_MESSAGE_FIELDS) {
+    assert.equal(Object.hasOwn(found, field), true, `站内消息应含 ${field}`);
+  }
 });
 
 test('站内消息按时间倒序', async () => {

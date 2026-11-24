@@ -116,7 +116,7 @@ test('大厅忽略筛选与分页参数，始终返回全量', async () => {
   assert.deepEqual(filtered.map((row) => row.id), plain.map((row) => row.id));
 });
 
-test('大厅响应只含摘要字段', async () => {
+test('大厅响应保持 01 冻结的摘要形状', async () => {
   const created = (await post(validPayload())).body;
   const row = (await getHall()).find((item) => item.id === created.id);
   assert.deepEqual(Object.keys(row).sort(), [...EXPECTED_HALL_FIELDS].sort());
