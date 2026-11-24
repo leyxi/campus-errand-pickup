@@ -52,7 +52,7 @@ GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30 -o ConnectTimeout=20" git push
 
 1. 打开工作区 `G:/workbuddy`（不是子目录），这样能读到 `AGENTS.md` 和 `.workbuddy/memory/`。
 2. 告诉新助手：「继续校园跑腿代取系统项目，先读 `G:/workbuddy/campus-errand-pickup/PROJECT_HANDOFF.md`」。
-3. **设计已定案，不要重新拷问需求**。先读 `GLOSSARY.md`、`docs/adr/`、`.scratch/campus-errand/spec.md`，再看 `issues/` 里 `Status: ready-for-agent` 且 `Blocked by` 已完成的票。
+3. **设计与实现均已收口，不要重新拷问需求**。先读 `GLOSSARY.md`、`docs/adr/`、`.scratch/campus-errand/spec.md` 与 `docs/DEMO.md`；`issues/` 里八张票全部 `Status: done`，没有待认领的前沿票。
 4. 实现票用 `/implement`，完成后跑 `/code-review`；`/implement` 会提交到当前分支但**不会 push**，需要单独推送。
 
 ## 关联文档

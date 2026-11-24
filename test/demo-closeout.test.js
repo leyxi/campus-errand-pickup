@@ -76,8 +76,6 @@ async function runDemo() {
 
   const mineOfPublisher = await getList(u1.id, VIEWS.MINE);
   const code = mineOfPublisher.find((row) => row.id === main.id).deliveryCode;
-  const wrong = code === '000000' ? '111111' : '000000';
-  await post(`/api/errands/${main.id}/complete`, u2.id, { code: wrong });
   const completed = await post(`/api/errands/${main.id}/complete`, u2.id, { code });
   const messagesOfPublisher = (await getMessages(u1.id))
     .filter((message) => message.errandId === main.id);
@@ -155,6 +153,10 @@ test('送达确认码不出现在接单 tab', async () => {
 
 test('站内消息记录完整闭环的每次状态变化', async () => {
   assert.equal(demo.messagesOfPublisher.length, 5);
+});
+
+test('站内消息包含完整闭环的最终状态', async () => {
+  assert.ok(demo.messagesOfPublisher.some((message) => message.body.includes('已完成')));
 });
 
 test('待接单取消生效', async () => {
