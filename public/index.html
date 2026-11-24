@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>校园跑腿代取系统</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>校园跑腿代取系统</h1>
+    <p>课程设计原型 · 当前身份：校园用户 U1（演示）</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>发布代取单</h2>
+      <p class="hint">仅限校内快递，一单一件；贵重、生鲜、易碎、违禁物品不在范围内。报酬只是展示数字，不发生真实支付。</p>
+      <form id="publish-form">
+        <label>校内取件点<input name="pickupPoint" required placeholder="例如：校内快递驿站 A"></label>
+        <label>校内交付点<input name="deliveryPoint" required placeholder="例如：3 号宿舍楼下"></label>
+        <label>取件码<input name="pickupCode" required placeholder="例如：8-3-2041"></label>
+        <label>货架号<input name="shelfNo" required placeholder="例如：B12-07"></label>
+        <label>收件人姓名<input name="recipientName" required></label>
+        <label>报酬（元）<input name="reward" type="number" min="0" step="0.01" value="3" required></label>
+        <button type="submit">发布代取单</button>
+      </form>
+      <p id="form-message" role="status"></p>
+    </section>
+
+    <section>
+      <h2>待接单大厅</h2>
+      <p class="hint">只显示摘要，取件信息不会出现在大厅。</p>
+      <div id="hall-list"></div>
+    </section>
+
+    <section>
+      <h2>我的代取单 · 发单</h2>
+      <div id="mine-list"></div>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
