@@ -77,18 +77,9 @@ function renderTable(targetId, rows, { columns, labels, emptyText, formatter = {
 
 function renderLists(hall, mine) {
   const formatter = { reward: (value) => `¥ ${Number(value).toFixed(2)}` };
-  renderTable('hall-list', hall, {
-    columns: SUMMARY_FIELDS,
-    labels: COLUMN_LABELS,
-    emptyText: '暂无代取单',
-    formatter,
-  });
-  renderTable('mine-list', mine, {
-    columns: MINE_FIELDS,
-    labels: COLUMN_LABELS,
-    emptyText: '暂无代取单',
-    formatter,
-  });
+  const shared = { labels: COLUMN_LABELS, emptyText: '暂无代取单', formatter };
+  renderTable('hall-list', hall, { ...shared, columns: SUMMARY_FIELDS });
+  renderTable('mine-list', mine, { ...shared, columns: MINE_FIELDS });
 }
 
 function renderMessages(rows) {

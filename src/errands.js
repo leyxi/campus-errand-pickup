@@ -44,12 +44,10 @@ export function createErrand({ db }, value, publisherId) {
 }
 
 export function listErrands({ db }, view, publisherId) {
-  if (view === VIEWS.MINE) {
-    return db.prepare(
-      'SELECT * FROM errand_order WHERE publisher_id = ? ORDER BY created_at DESC, id DESC',
-    ).all(publisherId).map(toMineDetail);
-  }
-  return db.prepare(
-    'SELECT * FROM errand_order WHERE status = ? ORDER BY created_at DESC, id DESC',
-  ).all(INITIAL_STATE).map(toSummary);
+  const mine = view === VIEWS.MINE;
+  const rows = db.prepare(
+    `SELECT * FROM errand_order WHERE ${mine ? 'publisher_id = ?' : 'status = ?'}
+     ORDER BY created_at DESC, id DESC`,
+  ).all(mine ? publisherId : INITIAL_STATE);
+  return rows.map(mine ? toMineDetail : toSummary);
 }

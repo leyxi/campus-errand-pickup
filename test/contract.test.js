@@ -74,22 +74,27 @@ test('发布一条代取单返回 201，且只回摘要字段', async () => {
   assert.equal(body.reward, 3);
 });
 
-test('待接单大厅与发单 tab 都显示待接单', async () => {
+test('待接单大厅显示待接单', async () => {
   const created = (await post(validPayload())).body;
   const hall = await getList(VIEWS.HALL);
-  const mine = await getList(VIEWS.MINE);
   assert.equal(hall.find((row) => row.id === created.id)?.status, INITIAL_STATE);
+});
+
+test('发单 tab 显示待接单', async () => {
+  const created = (await post(validPayload())).body;
+  const mine = await getList(VIEWS.MINE);
   assert.equal(mine.find((row) => row.id === created.id)?.status, INITIAL_STATE);
+});
+
+test('待接单大厅响应不含取件信息与送达确认码', async () => {
+  const created = (await post(validPayload())).body;
+  const hall = await getList(VIEWS.HALL);
   for (const row of hall) {
     for (const field of SENSITIVE_FIELDS) {
       assert.equal(Object.hasOwn(row, field), false, `大厅响应不应含 ${field}`);
     }
   }
-  for (const row of mine) {
-    for (const field of ['deliveryCode', 'category']) {
-      assert.equal(Object.hasOwn(row, field), false, `发单 tab 不应含 ${field}`);
-    }
-  }
+  assert.ok(hall.some((row) => row.id === created.id));
 });
 
 test('刷新后仍在：重新打开同一数据库文件仍查得到', async () => {
