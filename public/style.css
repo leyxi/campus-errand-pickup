@@ -89,6 +89,16 @@ th { font-weight: 500; color: var(--muted); }
   font: inherit;
   font-size: 12px;
 }
+.row-note {
+  width: 130px;
+  margin-right: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+}
+[hidden] { display: none !important; }
 #refresh-button {
   width: auto;
   grid-column: auto;

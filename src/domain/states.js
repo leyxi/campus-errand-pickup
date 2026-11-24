@@ -12,8 +12,10 @@ export const CLAIMED_STATE = '已接单';
 export const PICKED_STATE = '已取件';
 export const DELIVERED_STATE = '已送达';
 export const COMPLETED_STATE = '已完成';
+export const CANCELLED_STATE = '已取消';
 
 export const ADVANCE_TARGETS = Object.freeze([PICKED_STATE, DELIVERED_STATE]);
+export const DISPUTE_STATES = Object.freeze([CLAIMED_STATE, PICKED_STATE, DELIVERED_STATE]);
 
 export const NORMAL_TRANSITIONS = Object.freeze({
   待接单: Object.freeze(['已接单']),

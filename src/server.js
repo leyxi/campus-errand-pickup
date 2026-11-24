@@ -10,16 +10,20 @@ import {
   validateComplete,
   validateCreate,
   validateCreateUser,
+  validateResolve,
 } from './contract.js';
 import {
   advanceErrand,
+  cancelErrand,
   claimErrand,
   completeErrand,
   createErrand,
+  listDisputes,
   listErrands,
+  resolveDispute,
 } from './errands.js';
 import { listMessages } from './messages.js';
-import { createUser, findActiveUser, listUsers, userExists } from './users.js';
+import { createUser, disableUser, findActiveUser, listUsers, userExists } from './users.js';
 
 const SRC_DIR = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(SRC_DIR, '..', 'public');
@@ -38,9 +42,13 @@ const MAX_BODY_BYTES = 64 * 1024;
 const INVALID_BODY_ERRORS = ['请求体不是合法 JSON 或超过大小限制'];
 const INVALID_IDENTITY_ERRORS = ['当前身份无效'];
 const ADMIN_BLOCKED_ERRORS = ['管理员不参与正常代取流程'];
+const ADMIN_ONLY_ERRORS = ['只有管理员可以执行此操作'];
 const CLAIM_PATH = /^\/api\/errands\/(\d+)\/claim$/;
 const ADVANCE_PATH = /^\/api\/errands\/(\d+)\/advance$/;
 const COMPLETE_PATH = /^\/api\/errands\/(\d+)\/complete$/;
+const CANCEL_PATH = /^\/api\/errands\/(\d+)\/cancel$/;
+const RESOLVE_PATH = /^\/api\/disputes\/(\d+)\/resolve$/;
+const DISABLE_PATH = /^\/api\/users\/(\d+)\/disable$/;
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -108,6 +116,16 @@ function requireCampusUser(req, res, context) {
   return user;
 }
 
+function requireAdmin(req, res, context) {
+  const user = requireUser(req, res, context);
+  if (!user) return null;
+  if (user.role !== ROLES.ADMIN) {
+    sendErrors(res, 403, ADMIN_ONLY_ERRORS);
+    return null;
+  }
+  return user;
+}
+
 export function createAppServer(context) {
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -127,10 +145,42 @@ export function createAppServer(context) {
         return sendJson(res, 201, createUser(context.db, value));
       }
 
+      const disable = req.method === 'POST' && DISABLE_PATH.exec(url.pathname);
+      if (disable) {
+        if (!requireAdmin(req, res, context)) return;
+        if (!disableUser(context.db, Number(disable[1]))) {
+          return sendErrors(res, 409, ['账号不存在、不是校园用户或已被禁用']);
+        }
+        return sendJson(res, 200, { disabled: true });
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/messages') {
         const user = requireUser(req, res, context);
         if (!user) return;
         return sendJson(res, 200, listMessages(context.db, user.id));
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/disputes') {
+        if (!requireAdmin(req, res, context)) return;
+        return sendJson(res, 200, listDisputes(context));
+      }
+
+      const resolve = req.method === 'POST' && RESOLVE_PATH.exec(url.pathname);
+      if (resolve) {
+        if (!requireAdmin(req, res, context)) return;
+        const parsed = await parseBody(req, res);
+        if (!parsed.ok) return;
+        const { value, errors } = validateResolve(parsed.payload);
+        if (errors.length) return sendErrors(res, 400, errors);
+        const result = resolveDispute(context, Number(resolve[1]), value.outcome, value.note);
+        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
+        if (result.outcome === 'already-settled') {
+          return sendErrors(res, 409, ['该代取单已收场，无需仲裁']);
+        }
+        if (result.outcome === 'stale') {
+          return sendErrors(res, 409, ['状态已变化，请刷新后重试']);
+        }
+        return sendJson(res, 200, result.detail);
       }
 
       if (req.method === 'POST' && url.pathname === '/api/errands') {
@@ -206,6 +256,21 @@ export function createAppServer(context) {
         }
         if (result.outcome === 'stale') {
           return sendErrors(res, 409, ['状态已变化，请刷新后重试']);
+        }
+        return sendJson(res, 200, result.detail);
+      }
+
+      const cancel = req.method === 'POST' && CANCEL_PATH.exec(url.pathname);
+      if (cancel) {
+        const user = requireCampusUser(req, res, context);
+        if (!user) return;
+        const result = cancelErrand(context, Number(cancel[1]), user.id);
+        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
+        if (result.outcome === 'not-publisher') {
+          return sendErrors(res, 403, ['只有发单人可以取消代取单']);
+        }
+        if (result.outcome === 'already-settled') {
+          return sendErrors(res, 409, ['接单之后不能自行取消，请提请管理员仲裁']);
         }
         return sendJson(res, 200, result.detail);
       }

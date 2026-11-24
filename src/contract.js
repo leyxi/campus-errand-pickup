@@ -29,6 +29,8 @@ export const VIEWS = Object.freeze({
   ASSIGNED: 'assigned',
 });
 
+export const RESOLVE_OUTCOMES = Object.freeze(['已取消', '已完成']);
+
 const ERRAND_ROW_TO_FIELD = Object.freeze({
   id: 'id',
   status: 'status',
@@ -50,6 +52,11 @@ const MINE_ROW_TO_FIELD = Object.freeze({
   deliveryCode: 'delivery_code',
 });
 
+const DISPUTE_ROW_TO_FIELD = Object.freeze({
+  ...ERRAND_ROW_TO_FIELD,
+  adminNote: 'admin_note',
+});
+
 const USER_ROW_TO_FIELD = Object.freeze({
   id: 'id',
   displayName: 'display_name',
@@ -66,6 +73,7 @@ const MESSAGE_ROW_TO_FIELD = Object.freeze({
 export const SUMMARY_FIELDS = Object.freeze(Object.keys(ERRAND_ROW_TO_FIELD));
 export const DETAIL_FIELDS = Object.freeze(Object.keys(DETAIL_ROW_TO_FIELD));
 export const MINE_FIELDS = Object.freeze(Object.keys(MINE_ROW_TO_FIELD));
+export const DISPUTE_FIELDS = Object.freeze(Object.keys(DISPUTE_ROW_TO_FIELD));
 export const USER_FIELDS = Object.freeze(Object.keys(USER_ROW_TO_FIELD));
 export const MESSAGE_FIELDS = Object.freeze(Object.keys(MESSAGE_ROW_TO_FIELD));
 
@@ -78,6 +86,7 @@ function project(row, mapping) {
 export const toSummary = (row) => project(row, ERRAND_ROW_TO_FIELD);
 export const toErrandDetail = (row) => project(row, DETAIL_ROW_TO_FIELD);
 export const toMineDetail = (row) => project(row, MINE_ROW_TO_FIELD);
+export const toDisputeSummary = (row) => project(row, DISPUTE_ROW_TO_FIELD);
 export const toUserSummary = (row) => project(row, USER_ROW_TO_FIELD);
 export const toMessageSummary = (row) => project(row, MESSAGE_ROW_TO_FIELD);
 
@@ -89,6 +98,7 @@ export const CREATE_USER_FIELDS = Object.freeze([
 
 export const ADVANCE_FIELDS = Object.freeze(['toState']);
 export const COMPLETE_FIELDS = Object.freeze(['code']);
+export const RESOLVE_FIELDS = Object.freeze(['outcome', 'note']);
 
 const STUDENT_NO_PATTERN = /^\d{6,12}$/;
 const CAMPUS_EMAIL_PATTERN = /^[^@\s]+@campus\.edu$/;
@@ -170,6 +180,22 @@ export function validateCreateUser(payload) {
   }
 
   return { value: errors.length ? null : value, errors };
+}
+
+export function validateResolve(payload) {
+  const errors = [];
+  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
+  rejectUnknownFields(payload, RESOLVE_FIELDS, errors);
+
+  const { outcome, note } = payload;
+  if (!RESOLVE_OUTCOMES.includes(outcome)) {
+    errors.push(`outcome 必须是 ${RESOLVE_OUTCOMES.join(' 或 ')}`);
+  }
+  if (typeof note !== 'string' || note.trim() === '') {
+    errors.push('note 必须是非空字符串');
+    return { value: null, errors };
+  }
+  return { value: errors.length ? null : { outcome, note: note.trim() }, errors };
 }
 
 export const validateAdvance = (payload) => validateSingle(payload, 'toState', ADVANCE_FIELDS);

@@ -1,13 +1,22 @@
 import {
   DETAIL_FIELDS,
+  DISPUTE_FIELDS,
   IDENTITY_HEADER,
   MESSAGE_FIELDS,
   MINE_FIELDS,
+  RESOLVE_OUTCOMES,
   ROLES,
   SUMMARY_FIELDS,
   VIEWS,
 } from '/contract.js';
-import { ADVANCE_TARGETS, DELIVERED_STATE, NORMAL_TRANSITIONS } from '/states.js';
+import {
+  ADVANCE_TARGETS,
+  CANCELLED_STATE,
+  COMPLETED_STATE,
+  DELIVERED_STATE,
+  INITIAL_STATE,
+  NORMAL_TRANSITIONS,
+} from '/states.js';
 
 const USER_ID_KEY = 'campus-errand.user-id';
 
@@ -22,6 +31,7 @@ const COLUMN_LABELS = {
   shelfNo: '货架号',
   recipientName: '收件人姓名',
   deliveryCode: '送达确认码',
+  adminNote: '仲裁备注',
 };
 
 const MESSAGE_LABELS = {
@@ -30,6 +40,8 @@ const MESSAGE_LABELS = {
   body: '内容',
   createdAt: '时间',
 };
+
+const RESOLVE_LABELS = { 已取消: '置为已取消', 已完成: '强制完成' };
 
 let currentUsers = [];
 
@@ -82,10 +94,28 @@ function renderTable(targetId, rows, {
     if (actions) {
       const td = document.createElement('td');
       for (const action of actions(row)) {
+        if (action.type === 'resolve') {
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'row-note';
+          input.placeholder = '仲裁备注';
+          td.append(input);
+          for (const option of action.options) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'row-action';
+            button.textContent = option.label;
+            button.addEventListener('click', () => action.onSubmit(input.value.trim(), option.outcome));
+            td.append(button);
+          }
+          continue;
+        }
+
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'row-action';
         button.textContent = action.label;
+        button.disabled = Boolean(action.disabled);
         if (action.input) {
           const input = document.createElement('input');
           input.type = 'text';
@@ -95,7 +125,7 @@ function renderTable(targetId, rows, {
           button.addEventListener('click', () => action.onSubmit(input.value.trim()));
           td.append(input, button);
         } else {
-          button.addEventListener('click', action.onClick);
+          if (action.onClick) button.addEventListener('click', action.onClick);
           td.append(button);
         }
       }
@@ -120,6 +150,22 @@ function assignedActions(row) {
   return [{ label: `标记${next}`, onClick: () => advanceErrand(row.id, next) }];
 }
 
+function mineActions(row) {
+  if (row.status === INITIAL_STATE) {
+    return [{ label: '取消代取单', onClick: () => cancelErrand(row.id) }];
+  }
+  if (row.status === COMPLETED_STATE || row.status === CANCELLED_STATE) return [];
+  return [{ label: '需管理员仲裁', disabled: true }];
+}
+
+function disputeActions(row) {
+  return [{
+    type: 'resolve',
+    options: RESOLVE_OUTCOMES.map((outcome) => ({ label: RESOLVE_LABELS[outcome], outcome })),
+    onSubmit: (note, outcome) => resolveDispute(row.id, outcome, note),
+  }];
+}
+
 function renderLists(hall, mine, assigned) {
   const shared = {
     labels: COLUMN_LABELS,
@@ -131,7 +177,11 @@ function renderLists(hall, mine, assigned) {
     columns: SUMMARY_FIELDS,
     actions: (row) => [{ label: '抢单', onClick: () => claimErrand(row.id) }],
   });
-  renderTable('mine-list', mine, { ...shared, columns: MINE_FIELDS });
+  renderTable('mine-list', mine, {
+    ...shared,
+    columns: MINE_FIELDS,
+    actions: mineActions,
+  });
   renderTable('assigned-list', assigned, {
     ...shared,
     columns: DETAIL_FIELDS,
@@ -145,6 +195,27 @@ function renderMessages(rows) {
     labels: MESSAGE_LABELS,
     emptyText: '暂无站内消息',
   });
+}
+
+function renderDisputes(rows) {
+  renderTable('dispute-list', rows, {
+    columns: DISPUTE_FIELDS,
+    labels: COLUMN_LABELS,
+    emptyText: '暂无纠纷',
+    formatter: { reward: (value) => `¥ ${Number(value).toFixed(2)}` },
+    actions: disputeActions,
+  });
+}
+
+function isAdmin() {
+  const id = Number(localStorage.getItem(USER_ID_KEY));
+  return currentUsers.find((user) => user.id === id)?.role === ROLES.ADMIN;
+}
+
+function updateAdminViews() {
+  const visible = isAdmin();
+  document.getElementById('admin-disputes').hidden = !visible;
+  document.getElementById('admin-users').hidden = !visible;
 }
 
 async function loadLists() {
@@ -161,8 +232,14 @@ async function loadMessages() {
   renderMessages(await response.json());
 }
 
+async function loadDisputes() {
+  if (!isAdmin()) return;
+  const response = await apiFetch('/api/disputes');
+  renderDisputes(response.ok ? await response.json() : []);
+}
+
 async function refreshAll() {
-  await Promise.all([loadLists(), loadMessages()]);
+  await Promise.all([loadLists(), loadMessages(), loadDisputes()]);
 }
 
 async function actOnErrand(path, body, label) {
@@ -195,6 +272,14 @@ function completeErrand(id, code) {
   return actOnErrand(`/api/errands/${id}/complete`, { code }, '确认完成');
 }
 
+function cancelErrand(id) {
+  return actOnErrand(`/api/errands/${id}/cancel`, {}, '取消');
+}
+
+function resolveDispute(id, outcome, note) {
+  return actOnErrand(`/api/disputes/${id}/resolve`, { outcome, note }, '仲裁');
+}
+
 function updateIdentityNote() {
   const id = Number(localStorage.getItem(USER_ID_KEY));
   const user = currentUsers.find((item) => item.id === id);
@@ -216,6 +301,15 @@ async function loadUsers() {
     select.append(option);
   }
 
+  const disableSelect = document.getElementById('disable-user-select');
+  disableSelect.replaceChildren();
+  for (const user of currentUsers.filter((item) => item.role === ROLES.CAMPUS_USER)) {
+    const option = document.createElement('option');
+    option.value = String(user.id);
+    option.textContent = user.displayName;
+    disableSelect.append(option);
+  }
+
   const stored = localStorage.getItem(USER_ID_KEY);
   if (!currentUsers.some((user) => String(user.id) === stored)) {
     const first = currentUsers.find((user) => user.role === ROLES.CAMPUS_USER);
@@ -223,15 +317,32 @@ async function loadUsers() {
   }
   select.value = localStorage.getItem(USER_ID_KEY);
   updateIdentityNote();
+  updateAdminViews();
 }
 
 document.getElementById('identity-switch').addEventListener('change', (event) => {
   localStorage.setItem(USER_ID_KEY, event.target.value);
   updateIdentityNote();
+  updateAdminViews();
   refreshAll();
 });
 
 document.getElementById('refresh-button').addEventListener('click', refreshAll);
+
+document.getElementById('disable-user-button').addEventListener('click', async () => {
+  const id = document.getElementById('disable-user-select').value;
+  const message = document.getElementById('admin-message');
+  try {
+    const response = await apiFetch(`/api/users/${id}/disable`, { method: 'POST' });
+    message.textContent = response.ok
+      ? '校园用户账号已禁用'
+      : `禁用失败：${((await response.json()).errors ?? []).join('；')}`;
+    await loadUsers();
+    await refreshAll();
+  } catch {
+    message.textContent = '禁用失败：无法连接本地服务';
+  }
+});
 
 document.getElementById('publish-form').addEventListener('submit', async (event) => {
   event.preventDefault();
