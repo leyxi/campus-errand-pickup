@@ -1,6 +1,11 @@
 import { randomInt } from 'node:crypto';
 import { toErrandDetail, toSummary, VIEWS } from './contract.js';
-import { canTransition, CLAIMED_STATE, INITIAL_STATE } from './domain/states.js';
+import {
+  ADVANCE_TARGETS,
+  canTransition,
+  CLAIMED_STATE,
+  INITIAL_STATE,
+} from './domain/states.js';
 import { notifyStatusChange } from './messages.js';
 
 const INSERT_SQL = `
@@ -13,7 +18,7 @@ const INSERT_SQL = `
 const CLAIM_SQL = `
   UPDATE errand_order
      SET assignee_id = ?, status = ?, updated_at = ?
-   WHERE id = ? AND status = ? AND assignee_id IS NULL
+   WHERE id = ? AND status = ? AND assignee_id IS NULL AND publisher_id <> ?
 `;
 
 const ADVANCE_SQL = `
@@ -72,17 +77,20 @@ export function listErrands({ db }, view, userId) {
 }
 
 export function claimErrand({ db }, errandId, userId) {
-  const row = findRow(db, errandId);
-  if (!row) return { outcome: 'missing' };
-
   const result = db.prepare(CLAIM_SQL).run(
     userId,
     CLAIMED_STATE,
     new Date().toISOString(),
     errandId,
     INITIAL_STATE,
+    userId,
   );
-  if (result.changes === 0) return { outcome: 'taken' };
+  if (result.changes === 0) {
+    const row = findRow(db, errandId);
+    if (!row) return { outcome: 'missing' };
+    if (row.publisher_id === userId) return { outcome: 'own' };
+    return { outcome: 'taken' };
+  }
 
   const updated = findRow(db, errandId);
   notify(db, updated, INITIAL_STATE, CLAIMED_STATE);
@@ -93,7 +101,9 @@ export function advanceErrand({ db }, errandId, userId, toState) {
   const row = findRow(db, errandId);
   if (!row) return { outcome: 'missing' };
   if (row.assignee_id !== userId) return { outcome: 'not-assignee' };
-  if (!canTransition(row.status, toState)) return { outcome: 'illegal' };
+  if (!ADVANCE_TARGETS.includes(toState) || !canTransition(row.status, toState)) {
+    return { outcome: 'illegal' };
+  }
 
   const result = db.prepare(ADVANCE_SQL).run(
     toState,
@@ -102,7 +112,7 @@ export function advanceErrand({ db }, errandId, userId, toState) {
     row.status,
     userId,
   );
-  if (result.changes === 0) return { outcome: 'taken' };
+  if (result.changes === 0) return { outcome: 'stale' };
 
   const updated = findRow(db, errandId);
   notify(db, updated, row.status, toState);

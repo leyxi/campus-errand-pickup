@@ -150,6 +150,9 @@ export function createAppServer(context) {
         if (!user) return;
         const result = claimErrand(context, Number(claim[1]), user.id);
         if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
+        if (result.outcome === 'own') {
+          return sendErrors(res, 403, ['发单人不能抢自己的代取单']);
+        }
         if (result.outcome === 'taken') return sendErrors(res, 409, ['该代取单已被接单']);
         return sendJson(res, 200, result.detail);
       }
@@ -168,7 +171,7 @@ export function createAppServer(context) {
           return sendErrors(res, 403, ['只有接单人可以推进状态']);
         }
         if (result.outcome === 'illegal') return sendErrors(res, 409, ['非法状态流转']);
-        if (result.outcome === 'taken') {
+        if (result.outcome === 'stale') {
           return sendErrors(res, 409, ['状态已变化，请刷新后重试']);
         }
         return sendJson(res, 200, result.detail);

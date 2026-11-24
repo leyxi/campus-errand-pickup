@@ -6,7 +6,7 @@ import {
   SUMMARY_FIELDS,
   VIEWS,
 } from '/contract.js';
-import { CLAIMED_STATE, DELIVERED_STATE, PICKED_STATE } from '/states.js';
+import { ADVANCE_TARGETS, NORMAL_TRANSITIONS } from '/states.js';
 
 const USER_ID_KEY = 'campus-errand.user-id';
 
@@ -96,13 +96,9 @@ function renderTable(targetId, rows, {
 }
 
 function assignedActions(row) {
-  if (row.status === CLAIMED_STATE) {
-    return [{ label: '标记已取件', onClick: () => advanceErrand(row.id, PICKED_STATE) }];
-  }
-  if (row.status === PICKED_STATE) {
-    return [{ label: '标记已送达', onClick: () => advanceErrand(row.id, DELIVERED_STATE) }];
-  }
-  return [];
+  const next = NORMAL_TRANSITIONS[row.status]?.[0];
+  if (!next || !ADVANCE_TARGETS.includes(next)) return [];
+  return [{ label: `标记${next}`, onClick: () => advanceErrand(row.id, next) }];
 }
 
 function renderLists(hall, mine, assigned) {

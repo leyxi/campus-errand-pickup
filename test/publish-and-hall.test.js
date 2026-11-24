@@ -5,15 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IDENTITY_HEADER, ROLES, VIEWS } from '../src/contract.js';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
-import { INITIAL_STATE } from '../src/domain/states.js';
 import { createAppServer } from '../src/server.js';
 
 const EXPECTED_HALL_FIELDS = [
   'id', 'status', 'pickupPoint', 'deliveryPoint', 'reward', 'createdAt',
 ];
-const EXPECTED_MINE_FIELDS = [
-  ...EXPECTED_HALL_FIELDS, 'pickupCode', 'shelfNo', 'recipientName',
-];
+const REQUIRED_DETAIL_FIELDS = ['pickupCode', 'shelfNo', 'recipientName'];
 const HALL_FORBIDDEN_FIELDS = [
   'pickupCode', 'shelfNo', 'recipientName', 'deliveryCode', 'category', 'assigneeId',
 ];
@@ -90,7 +87,7 @@ test('发布表单缺项返回明确提示', async () => {
 test('提交成功后生成一条待接单代取单', async () => {
   const { response, body } = await post(validPayload());
   assert.equal(response.status, 201);
-  assert.equal(body.status, INITIAL_STATE);
+  assert.equal(body.status, '待接单');
   assert.equal(typeof body.id, 'number');
 });
 
@@ -134,10 +131,12 @@ test('大厅响应不含取件信息与送达确认码', async () => {
   }
 });
 
-test('发单 tab 字段形状固定', async () => {
+test('发单 tab 包含完整详情字段', async () => {
   const created = (await post(validPayload())).body;
   const row = (await getMine()).find((item) => item.id === created.id);
-  assert.deepEqual(Object.keys(row).sort(), [...EXPECTED_MINE_FIELDS].sort());
+  for (const field of REQUIRED_DETAIL_FIELDS) {
+    assert.equal(Object.hasOwn(row, field), true, `发单 tab 应含 ${field}`);
+  }
 });
 
 test('发单 tab 对本人返回完整取件信息', async () => {

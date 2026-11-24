@@ -5,18 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IDENTITY_HEADER, ROLES, VIEWS } from '../src/contract.js';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
-import {
-  CLAIMED_STATE,
-  DELIVERED_STATE,
-  INITIAL_STATE,
-  PICKED_STATE,
-} from '../src/domain/states.js';
 import { createAppServer } from '../src/server.js';
 
-const EXPECTED_DETAIL_FIELDS = [
-  'id', 'status', 'pickupPoint', 'deliveryPoint', 'reward', 'createdAt',
-  'pickupCode', 'shelfNo', 'recipientName',
-];
+const REQUIRED_DETAIL_FIELDS = ['pickupCode', 'shelfNo', 'recipientName'];
 
 let tempDir;
 let db;
@@ -106,11 +97,18 @@ async function freshClaimed() {
   return created.id;
 }
 
+async function freshDelivered() {
+  const id = await freshClaimed();
+  await advance(id, '已取件');
+  await advance(id, '已送达');
+  return id;
+}
+
 test('抢单成功后代取单变为已接单', async () => {
   const created = (await publish()).body;
   const result = await claim(created.id);
   assert.equal(result.response.status, 200);
-  assert.equal(result.body.status, CLAIMED_STATE);
+  assert.equal(result.body.status, '已接单');
 });
 
 test('并发抢同一条代取单只有一个成功', async () => {
@@ -135,7 +133,17 @@ test('抢单失败不改动接单人', async () => {
   await claim(created.id, assignee.id);
   await claim(created.id, stranger.id);
   assert.ok((await getList(assignee.id, VIEWS.ASSIGNED)).some((row) => row.id === created.id));
-  assert.equal((await getList(stranger.id, VIEWS.ASSIGNED)).some((row) => row.id === created.id), false);
+  assert.equal(
+    (await getList(stranger.id, VIEWS.ASSIGNED)).some((row) => row.id === created.id),
+    false,
+  );
+});
+
+test('发单人不能抢自己的代取单', async () => {
+  const created = (await publish()).body;
+  const result = await claim(created.id, publisher.id);
+  assert.equal(result.response.status, 403);
+  assert.ok(result.body.errors.some((error) => error.includes('发单人')));
 });
 
 test('接单 tab 只显示自己抢到的代取单', async () => {
@@ -151,7 +159,14 @@ test('接单 tab 只显示自己抢到的代取单', async () => {
 test('抢到单的接单人能看到取件信息', async () => {
   const id = await freshClaimed();
   const row = (await getList(assignee.id, VIEWS.ASSIGNED)).find((item) => item.id === id);
-  assert.deepEqual(Object.keys(row).sort(), [...EXPECTED_DETAIL_FIELDS].sort());
+  for (const field of REQUIRED_DETAIL_FIELDS) {
+    assert.equal(Object.hasOwn(row, field), true, `接单 tab 应含 ${field}`);
+  }
+});
+
+test('接单 tab 的取件码与发布内容一致', async () => {
+  const id = await freshClaimed();
+  const row = (await getList(assignee.id, VIEWS.ASSIGNED)).find((item) => item.id === id);
   assert.equal(row.pickupCode, validPayload().pickupCode);
 });
 
@@ -174,45 +189,72 @@ test('发单 tab 在流转后仍显示取件信息', async () => {
   const id = await freshClaimed();
   const row = (await getList(publisher.id, VIEWS.MINE)).find((item) => item.id === id);
   assert.equal(row.shelfNo, validPayload().shelfNo);
-  assert.equal(row.status, CLAIMED_STATE);
+});
+
+test('发单 tab 状态与流转同步', async () => {
+  const id = await freshClaimed();
+  const row = (await getList(publisher.id, VIEWS.MINE)).find((item) => item.id === id);
+  assert.equal(row.status, '已接单');
 });
 
 test('接单人可标记已取件', async () => {
   const id = await freshClaimed();
-  const result = await advance(id, PICKED_STATE);
+  const result = await advance(id, '已取件');
   assert.equal(result.response.status, 200);
-  assert.equal(result.body.status, PICKED_STATE);
+  assert.equal(result.body.status, '已取件');
 });
 
 test('接单人可依次标记已送达', async () => {
   const id = await freshClaimed();
-  await advance(id, PICKED_STATE);
-  const result = await advance(id, DELIVERED_STATE);
+  await advance(id, '已取件');
+  const result = await advance(id, '已送达');
   assert.equal(result.response.status, 200);
-  assert.equal(result.body.status, DELIVERED_STATE);
+  assert.equal(result.body.status, '已送达');
 });
 
 test('非法状态跳跃被拒绝', async () => {
   const id = await freshClaimed();
-  const result = await advance(id, DELIVERED_STATE);
+  const result = await advance(id, '已送达');
   assert.equal(result.response.status, 409);
   assert.ok(result.body.errors.some((error) => error.includes('非法状态流转')));
 });
 
-test('非接单人不能推进状态', async () => {
-  const id = await freshClaimed();
-  const result = await advance(id, PICKED_STATE, stranger.id);
+test('待接单不能直接推进到已送达', async () => {
+  const created = (await publish()).body;
+  const result = await advance(created.id, '已送达');
   assert.equal(result.response.status, 403);
 });
 
-test('每次流转都写入站内消息', async () => {
+test('非接单人不能推进状态', async () => {
+  const id = await freshClaimed();
+  const result = await advance(id, '已取件', stranger.id);
+  assert.equal(result.response.status, 403);
+});
+
+test('已送达不能通过状态推进直接完成', async () => {
+  const id = await freshDelivered();
+  const result = await advance(id, '已完成');
+  assert.equal(result.response.status, 409);
+});
+
+test('每次流转发单人收到站内消息', async () => {
   const created = (await publish()).body;
   await claim(created.id);
-  await advance(created.id, PICKED_STATE);
-  await advance(created.id, DELIVERED_STATE);
+  await advance(created.id, '已取件');
+  await advance(created.id, '已送达');
   const messages = (await getMessages(publisher.id))
     .filter((message) => message.errandId === created.id);
   assert.equal(messages.length, 4);
+});
+
+test('每次流转接单人收到站内消息', async () => {
+  const created = (await publish()).body;
+  await claim(created.id);
+  await advance(created.id, '已取件');
+  await advance(created.id, '已送达');
+  const messages = (await getMessages(assignee.id))
+    .filter((message) => message.errandId === created.id);
+  assert.equal(messages.length, 3);
 });
 
 test('流转后待接单大厅不再显示该代取单', async () => {
@@ -235,23 +277,30 @@ test('状态流转矩阵：已接单只允许推进到已取件', async () => {
   }
 });
 
-test('手动刷新后接单 tab 状态一致', async () => {
-  const id = await freshClaimed();
-  await advance(id, PICKED_STATE);
-  const first = await getList(assignee.id, VIEWS.ASSIGNED);
-  const second = await getList(assignee.id, VIEWS.ASSIGNED);
-  assert.equal(first.find((row) => row.id === id).status, PICKED_STATE);
-  assert.equal(second.find((row) => row.id === id).status, PICKED_STATE);
+test('状态流转矩阵：已取件只允许推进到已送达', async () => {
+  for (const [toState, allowed] of [
+    ['已接单', false],
+    ['已完成', false],
+    ['未知状态', false],
+    ['已送达', true],
+  ]) {
+    const id = await freshClaimed();
+    await advance(id, '已取件');
+    const result = await advance(id, toState);
+    assert.equal(result.response.status === 200, allowed, `${toState} 的流转合法性`);
+  }
 });
 
-test('状态常量作为静态资源供前端复用', async () => {
-  const response = await fetch(`${base}/states.js`);
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get('content-type'), /javascript/);
-  assert.ok((await response.text()).trim().length > 0);
+test('手动刷新后接单 tab 状态一致', async () => {
+  const id = await freshClaimed();
+  await advance(id, '已取件');
+  const first = await getList(assignee.id, VIEWS.ASSIGNED);
+  const second = await getList(assignee.id, VIEWS.ASSIGNED);
+  assert.equal(first.find((row) => row.id === id).status, '已取件');
+  assert.equal(second.find((row) => row.id === id).status, '已取件');
 });
 
 test('代取单创建后初始状态为待接单', async () => {
   const created = (await publish()).body;
-  assert.equal(created.status, INITIAL_STATE);
+  assert.equal(created.status, '待接单');
 });

@@ -1,7 +1,7 @@
 import { toMessageSummary } from './contract.js';
 import { STATES } from './domain/states.js';
 
-export function recordStatusChange(db, { userId, errandId, fromState = null, toState }) {
+function recordStatusChange(db, { userId, errandId, fromState = null, toState }) {
   if (!STATES.includes(toState)) {
     throw new RangeError(`未知状态：${toState}`);
   }
