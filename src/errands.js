@@ -35,6 +35,12 @@ const COMPLETE_SQL = `
    WHERE id = ? AND status = ? AND assignee_id = ? AND delivery_code = ?
 `;
 
+const VIEW_QUERIES = Object.freeze({
+  [VIEWS.HALL]: { where: 'status = ?', param: () => INITIAL_STATE, toResponse: toSummary },
+  [VIEWS.MINE]: { where: 'publisher_id = ?', param: (userId) => userId, toResponse: toMineDetail },
+  [VIEWS.ASSIGNED]: { where: 'assignee_id = ?', param: (userId) => userId, toResponse: toErrandDetail },
+});
+
 function generateDeliveryCode() {
   return String(randomInt(0, 1_000_000)).padStart(6, '0');
 }
@@ -74,16 +80,11 @@ export function createErrand({ db }, value, publisherId) {
 }
 
 export function listErrands({ db }, view, userId) {
-  const where = view === VIEWS.ASSIGNED
-    ? 'assignee_id = ?'
-    : view === VIEWS.MINE ? 'publisher_id = ?' : 'status = ?';
-  const toResponse = view === VIEWS.MINE
-    ? toMineDetail
-    : view === VIEWS.ASSIGNED ? toErrandDetail : toSummary;
+  const query = VIEW_QUERIES[view] ?? VIEW_QUERIES[VIEWS.HALL];
   const rows = db.prepare(
-    `SELECT * FROM errand_order WHERE ${where} ORDER BY created_at DESC, id DESC`,
-  ).all(view === VIEWS.HALL ? INITIAL_STATE : userId);
-  return rows.map(toResponse);
+    `SELECT * FROM errand_order WHERE ${query.where} ORDER BY created_at DESC, id DESC`,
+  ).all(query.param(userId));
+  return rows.map(query.toResponse);
 }
 
 export function claimErrand({ db }, errandId, userId) {

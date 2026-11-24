@@ -103,13 +103,16 @@ function rejectUnknownFields(payload, allowed, errors) {
   }
 }
 
-function validateSingleString(payload, field, errors) {
+function validateSingle(payload, field, allowed) {
+  const errors = [];
+  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
+  rejectUnknownFields(payload, allowed, errors);
   const raw = payload[field];
   if (typeof raw !== 'string' || raw.trim() === '') {
     errors.push(`${field} 必须是非空字符串`);
-    return null;
+    return { value: null, errors };
   }
-  return raw.trim();
+  return { value: { [field]: raw.trim() }, errors };
 }
 
 export function validateCreate(payload) {
@@ -169,18 +172,5 @@ export function validateCreateUser(payload) {
   return { value: errors.length ? null : value, errors };
 }
 
-export function validateAdvance(payload) {
-  const errors = [];
-  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
-  rejectUnknownFields(payload, ADVANCE_FIELDS, errors);
-  const toState = validateSingleString(payload, 'toState', errors);
-  return { value: toState === null ? null : { toState }, errors };
-}
-
-export function validateComplete(payload) {
-  const errors = [];
-  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
-  rejectUnknownFields(payload, COMPLETE_FIELDS, errors);
-  const code = validateSingleString(payload, 'code', errors);
-  return { value: code === null ? null : { code }, errors };
-}
+export const validateAdvance = (payload) => validateSingle(payload, 'toState', ADVANCE_FIELDS);
+export const validateComplete = (payload) => validateSingle(payload, 'code', COMPLETE_FIELDS);

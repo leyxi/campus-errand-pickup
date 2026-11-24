@@ -144,6 +144,24 @@ test('其他校园用户的发单 tab 读不到别人的送达确认码', async 
   assert.equal(mine.some((row) => row.id === created.id), false);
 });
 
+test('抢单响应不返回送达确认码', async () => {
+  const created = (await publish()).body;
+  const body = await (await claim(created.id)).json();
+  assert.equal(Object.hasOwn(body, 'deliveryCode'), false);
+});
+
+test('状态推进响应不返回送达确认码', async () => {
+  const id = await freshClaimed();
+  const body = await (await advance(id, '已取件')).json();
+  assert.equal(Object.hasOwn(body, 'deliveryCode'), false);
+});
+
+test('完成响应不返回送达确认码', async () => {
+  const { id, code } = await freshDelivered();
+  const result = await complete(id, code);
+  assert.equal(Object.hasOwn(result.body, 'deliveryCode'), false);
+});
+
 test('正确送达确认码置为已完成', async () => {
   const { id, code } = await freshDelivered();
   const result = await complete(id, code);
@@ -176,13 +194,13 @@ test('错误送达确认码可重试', async () => {
   assert.equal(result.response.status, 200);
 });
 
-test('未标记已送达时不能录入确认码', async () => {
+test('未标记已送达时不能录入送达确认码', async () => {
   const id = await freshClaimed();
   const result = await complete(id, '000000');
   assert.equal(result.response.status, 409);
 });
 
-test('已完成的代取单不能再录入确认码', async () => {
+test('已完成的代取单不能再录入送达确认码', async () => {
   const { id, code } = await freshDelivered();
   await complete(id, code);
   const result = await complete(id, code);
