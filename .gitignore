@@ -53,3 +53,8 @@ packages/
 dist/
 out/
 coverage/
+
+# Runtime database
+data/*.db
+data/*.db-wal
+data/*.db-shm
