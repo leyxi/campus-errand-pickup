@@ -14,7 +14,7 @@
 
 已完成（设计层）：
 - `GLOSSARY.md`：11 个规范术语，代码与文档统一用词
-- `docs/adr/0001-0006`：定位、角色模型、范围、状态机、技术栈、不做清单
+- `docs/adr/0001-0007`：定位、角色模型、范围、状态机、技术栈、不做清单、已确认的刻意偏离
 - `.scratch/campus-errand/spec.md`：问题陈述、42 条用户故事、实现决策、测试决策、范围外清单
 - `.scratch/campus-errand/issues/01-08`：垂直切片票，一票一文件，`Blocked by:` 记依赖
 - `.gitignore`：忽略运行期 SQLite 文件
