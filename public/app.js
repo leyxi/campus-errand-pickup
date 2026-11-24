@@ -1,11 +1,12 @@
 import {
+  DETAIL_FIELDS,
   IDENTITY_HEADER,
   MESSAGE_FIELDS,
-  MINE_FIELDS,
   ROLES,
   SUMMARY_FIELDS,
   VIEWS,
 } from '/contract.js';
+import { CLAIMED_STATE, DELIVERED_STATE, PICKED_STATE } from '/states.js';
 
 const USER_ID_KEY = 'campus-errand.user-id';
 
@@ -37,7 +38,9 @@ function apiFetch(path, options = {}) {
   return fetch(path, { ...options, headers });
 }
 
-function renderTable(targetId, rows, { columns, labels, emptyText, formatter = {} }) {
+function renderTable(targetId, rows, {
+  columns, labels, emptyText, formatter = {}, actions = null,
+}) {
   const target = document.getElementById(targetId);
   target.replaceChildren();
 
@@ -57,6 +60,11 @@ function renderTable(targetId, rows, { columns, labels, emptyText, formatter = {
     th.textContent = labels[column] ?? column;
     headRow.append(th);
   }
+  if (actions) {
+    const th = document.createElement('th');
+    th.textContent = '操作';
+    headRow.append(th);
+  }
   head.append(headRow);
   table.append(head);
 
@@ -69,17 +77,51 @@ function renderTable(targetId, rows, { columns, labels, emptyText, formatter = {
       td.textContent = formatter[column] ? formatter[column](value) : String(value ?? '');
       tr.append(td);
     }
+    if (actions) {
+      const td = document.createElement('td');
+      for (const action of actions(row)) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'row-action';
+        button.textContent = action.label;
+        button.addEventListener('click', action.onClick);
+        td.append(button);
+      }
+      tr.append(td);
+    }
     body.append(tr);
   }
   table.append(body);
   target.append(table);
 }
 
-function renderLists(hall, mine) {
-  const formatter = { reward: (value) => `¥ ${Number(value).toFixed(2)}` };
-  const shared = { labels: COLUMN_LABELS, emptyText: '暂无代取单', formatter };
-  renderTable('hall-list', hall, { ...shared, columns: SUMMARY_FIELDS });
-  renderTable('mine-list', mine, { ...shared, columns: MINE_FIELDS });
+function assignedActions(row) {
+  if (row.status === CLAIMED_STATE) {
+    return [{ label: '标记已取件', onClick: () => advanceErrand(row.id, PICKED_STATE) }];
+  }
+  if (row.status === PICKED_STATE) {
+    return [{ label: '标记已送达', onClick: () => advanceErrand(row.id, DELIVERED_STATE) }];
+  }
+  return [];
+}
+
+function renderLists(hall, mine, assigned) {
+  const shared = {
+    labels: COLUMN_LABELS,
+    emptyText: '暂无代取单',
+    formatter: { reward: (value) => `¥ ${Number(value).toFixed(2)}` },
+  };
+  renderTable('hall-list', hall, {
+    ...shared,
+    columns: SUMMARY_FIELDS,
+    actions: (row) => [{ label: '抢单', onClick: () => claimErrand(row.id) }],
+  });
+  renderTable('mine-list', mine, { ...shared, columns: DETAIL_FIELDS });
+  renderTable('assigned-list', assigned, {
+    ...shared,
+    columns: DETAIL_FIELDS,
+    actions: assignedActions,
+  });
 }
 
 function renderMessages(rows) {
@@ -91,11 +133,12 @@ function renderMessages(rows) {
 }
 
 async function loadLists() {
-  const [hallResponse, mineResponse] = await Promise.all([
-    apiFetch(`/api/errands?view=${VIEWS.HALL}`),
-    apiFetch(`/api/errands?view=${VIEWS.MINE}`),
+  const [hall, mine, assigned] = await Promise.all([
+    apiFetch(`/api/errands?view=${VIEWS.HALL}`).then((response) => response.json()),
+    apiFetch(`/api/errands?view=${VIEWS.MINE}`).then((response) => response.json()),
+    apiFetch(`/api/errands?view=${VIEWS.ASSIGNED}`).then((response) => response.json()),
   ]);
-  renderLists(await hallResponse.json(), await mineResponse.json());
+  renderLists(hall, mine, assigned);
 }
 
 async function loadMessages() {
@@ -105,6 +148,32 @@ async function loadMessages() {
 
 async function refreshAll() {
   await Promise.all([loadLists(), loadMessages()]);
+}
+
+async function actOnErrand(path, body, label) {
+  const message = document.getElementById('form-message');
+  try {
+    const response = await apiFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    message.textContent = response.ok
+      ? `${label}成功，当前状态：${result.status}`
+      : `${label}失败：${(result.errors ?? []).join('；')}`;
+    await refreshAll();
+  } catch {
+    message.textContent = `${label}失败：无法连接本地服务`;
+  }
+}
+
+function claimErrand(id) {
+  return actOnErrand(`/api/errands/${id}/claim`, {}, '抢单');
+}
+
+function advanceErrand(id, toState) {
+  return actOnErrand(`/api/errands/${id}/advance`, { toState }, '状态推进');
 }
 
 function updateIdentityNote() {

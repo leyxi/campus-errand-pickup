@@ -12,6 +12,20 @@ export function recordStatusChange(db, { userId, errandId, fromState = null, toS
   `).run(userId, errandId, body, new Date().toISOString());
 }
 
+export function notifyStatusChange(db, {
+  publisherId,
+  assigneeId = null,
+  errandId,
+  fromState = null,
+  toState,
+}) {
+  const recipients = new Set([publisherId]);
+  if (assigneeId !== null) recipients.add(assigneeId);
+  for (const userId of recipients) {
+    recordStatusChange(db, { userId, errandId, fromState, toState });
+  }
+}
+
 export function listMessages(db, userId) {
   return db.prepare(`
     SELECT * FROM message WHERE user_id = ? ORDER BY created_at DESC, id DESC

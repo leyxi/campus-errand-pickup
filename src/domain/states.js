@@ -8,6 +8,9 @@ export const STATES = Object.freeze([
 ]);
 
 export const INITIAL_STATE = '待接单';
+export const CLAIMED_STATE = '已接单';
+export const PICKED_STATE = '已取件';
+export const DELIVERED_STATE = '已送达';
 
 export const NORMAL_TRANSITIONS = Object.freeze({
   待接单: Object.freeze(['已接单']),
@@ -17,3 +20,15 @@ export const NORMAL_TRANSITIONS = Object.freeze({
   已完成: Object.freeze([]),
   已取消: Object.freeze([]),
 });
+
+export function canTransition(from, to) {
+  if (!STATES.includes(from) || !STATES.includes(to)) return false;
+  return NORMAL_TRANSITIONS[from].includes(to);
+}
+
+export function assertTransition(from, to) {
+  if (!canTransition(from, to)) {
+    throw new RangeError(`非法状态流转：${from} → ${to}`);
+  }
+  return to;
+}

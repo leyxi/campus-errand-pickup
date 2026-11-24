@@ -69,6 +69,17 @@ th { font-weight: 500; color: var(--muted); }
   font: inherit;
 }
 .identity-bar #identity-note { color: var(--muted); }
+.row-action {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.row-action:hover { background: #f1efe8; }
 #refresh-button {
   width: auto;
   grid-column: auto;

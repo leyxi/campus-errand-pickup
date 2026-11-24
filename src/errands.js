@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
-import { toMineDetail, toSummary, VIEWS } from './contract.js';
-import { INITIAL_STATE } from './domain/states.js';
-import { recordStatusChange } from './messages.js';
+import { toErrandDetail, toSummary, VIEWS } from './contract.js';
+import { canTransition, CLAIMED_STATE, INITIAL_STATE } from './domain/states.js';
+import { notifyStatusChange } from './messages.js';
 
 const INSERT_SQL = `
   INSERT INTO errand_order
@@ -10,8 +10,34 @@ const INSERT_SQL = `
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '快递', ?, ?)
 `;
 
+const CLAIM_SQL = `
+  UPDATE errand_order
+     SET assignee_id = ?, status = ?, updated_at = ?
+   WHERE id = ? AND status = ? AND assignee_id IS NULL
+`;
+
+const ADVANCE_SQL = `
+  UPDATE errand_order
+     SET status = ?, updated_at = ?
+   WHERE id = ? AND status = ? AND assignee_id = ?
+`;
+
 function generateDeliveryCode() {
   return String(randomInt(0, 1_000_000)).padStart(6, '0');
+}
+
+function findRow(db, id) {
+  return db.prepare('SELECT * FROM errand_order WHERE id = ?').get(id);
+}
+
+function notify(db, row, fromState, toState) {
+  notifyStatusChange(db, {
+    publisherId: row.publisher_id,
+    assigneeId: row.assignee_id,
+    errandId: row.id,
+    fromState,
+    toState,
+  });
 }
 
 export function createErrand({ db }, value, publisherId) {
@@ -29,25 +55,56 @@ export function createErrand({ db }, value, publisherId) {
     now,
     now,
   );
-  const row = db
-    .prepare('SELECT * FROM errand_order WHERE id = ?')
-    .get(Number(result.lastInsertRowid));
-  const summary = toSummary(row);
-
-  recordStatusChange(db, {
-    userId: publisherId,
-    errandId: summary.id,
-    fromState: null,
-    toState: summary.status,
-  });
-  return summary;
+  const row = findRow(db, Number(result.lastInsertRowid));
+  notify(db, row, null, INITIAL_STATE);
+  return toSummary(row);
 }
 
-export function listErrands({ db }, view, publisherId) {
-  const mine = view === VIEWS.MINE;
+export function listErrands({ db }, view, userId) {
+  const detail = view !== VIEWS.HALL;
+  const where = view === VIEWS.ASSIGNED
+    ? 'assignee_id = ?'
+    : view === VIEWS.MINE ? 'publisher_id = ?' : 'status = ?';
   const rows = db.prepare(
-    `SELECT * FROM errand_order WHERE ${mine ? 'publisher_id = ?' : 'status = ?'}
-     ORDER BY created_at DESC, id DESC`,
-  ).all(mine ? publisherId : INITIAL_STATE);
-  return rows.map(mine ? toMineDetail : toSummary);
+    `SELECT * FROM errand_order WHERE ${where} ORDER BY created_at DESC, id DESC`,
+  ).all(detail ? userId : INITIAL_STATE);
+  return rows.map(detail ? toErrandDetail : toSummary);
+}
+
+export function claimErrand({ db }, errandId, userId) {
+  const row = findRow(db, errandId);
+  if (!row) return { outcome: 'missing' };
+
+  const result = db.prepare(CLAIM_SQL).run(
+    userId,
+    CLAIMED_STATE,
+    new Date().toISOString(),
+    errandId,
+    INITIAL_STATE,
+  );
+  if (result.changes === 0) return { outcome: 'taken' };
+
+  const updated = findRow(db, errandId);
+  notify(db, updated, INITIAL_STATE, CLAIMED_STATE);
+  return { outcome: 'ok', detail: toErrandDetail(updated) };
+}
+
+export function advanceErrand({ db }, errandId, userId, toState) {
+  const row = findRow(db, errandId);
+  if (!row) return { outcome: 'missing' };
+  if (row.assignee_id !== userId) return { outcome: 'not-assignee' };
+  if (!canTransition(row.status, toState)) return { outcome: 'illegal' };
+
+  const result = db.prepare(ADVANCE_SQL).run(
+    toState,
+    new Date().toISOString(),
+    errandId,
+    row.status,
+    userId,
+  );
+  if (result.changes === 0) return { outcome: 'taken' };
+
+  const updated = findRow(db, errandId);
+  notify(db, updated, row.status, toState);
+  return { outcome: 'ok', detail: toErrandDetail(updated) };
 }

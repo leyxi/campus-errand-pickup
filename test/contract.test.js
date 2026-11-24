@@ -124,7 +124,7 @@ test('缺字段返回 400 且不落库', async () => {
   assert.equal((await getList(VIEWS.HALL)).length, beforeCount);
 });
 
-test('契约守卫：注入状态被拒、无任何流转入口，状态恒为待接单', async () => {
+test('契约守卫：注入状态被拒、裸资源改写被拒，状态恒为待接单', async () => {
   const injected = await post({ ...validPayload(), status: '已完成' });
   assert.equal(injected.response.status, 400);
   assert.ok(injected.body.errors.some((error) => error.includes('status')));
@@ -132,7 +132,7 @@ test('契约守卫：注入状态被拒、无任何流转入口，状态恒为�
   const created = (await post(validPayload())).body;
   for (const method of ['PATCH', 'PUT', 'DELETE']) {
     const response = await fetch(`${base}/api/errands/${created.id}`, { method });
-    assert.equal(response.status, 404, `${method} 不应提供状态流转入口`);
+    assert.equal(response.status, 404, `${method} 不应允许裸资源改写`);
   }
   const hall = await getList(VIEWS.HALL);
   assert.equal(hall.find((row) => row.id === created.id)?.status, INITIAL_STATE);

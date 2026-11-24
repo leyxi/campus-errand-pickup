@@ -23,7 +23,11 @@ export const FORBIDDEN_CLIENT_FIELDS = Object.freeze([
   'updatedAt',
 ]);
 
-export const VIEWS = Object.freeze({ HALL: 'hall', MINE: 'mine' });
+export const VIEWS = Object.freeze({
+  HALL: 'hall',
+  MINE: 'mine',
+  ASSIGNED: 'assigned',
+});
 
 const ERRAND_ROW_TO_FIELD = Object.freeze({
   id: 'id',
@@ -34,7 +38,7 @@ const ERRAND_ROW_TO_FIELD = Object.freeze({
   createdAt: 'created_at',
 });
 
-const MINE_ROW_TO_FIELD = Object.freeze({
+const DETAIL_ROW_TO_FIELD = Object.freeze({
   ...ERRAND_ROW_TO_FIELD,
   pickupCode: 'pickup_code',
   shelfNo: 'shelf_no',
@@ -55,7 +59,7 @@ const MESSAGE_ROW_TO_FIELD = Object.freeze({
 });
 
 export const SUMMARY_FIELDS = Object.freeze(Object.keys(ERRAND_ROW_TO_FIELD));
-export const MINE_FIELDS = Object.freeze(Object.keys(MINE_ROW_TO_FIELD));
+export const DETAIL_FIELDS = Object.freeze(Object.keys(DETAIL_ROW_TO_FIELD));
 export const USER_FIELDS = Object.freeze(Object.keys(USER_ROW_TO_FIELD));
 export const MESSAGE_FIELDS = Object.freeze(Object.keys(MESSAGE_ROW_TO_FIELD));
 
@@ -66,7 +70,7 @@ function project(row, mapping) {
 }
 
 export const toSummary = (row) => project(row, ERRAND_ROW_TO_FIELD);
-export const toMineDetail = (row) => project(row, MINE_ROW_TO_FIELD);
+export const toErrandDetail = (row) => project(row, DETAIL_ROW_TO_FIELD);
 export const toUserSummary = (row) => project(row, USER_ROW_TO_FIELD);
 export const toMessageSummary = (row) => project(row, MESSAGE_ROW_TO_FIELD);
 
@@ -76,23 +80,29 @@ export const CREATE_USER_FIELDS = Object.freeze([
   'displayName',
 ]);
 
+export const ADVANCE_FIELDS = Object.freeze(['toState']);
+
 const STUDENT_NO_PATTERN = /^\d{6,12}$/;
 const CAMPUS_EMAIL_PATTERN = /^[^@\s]+@campus\.edu$/;
 
+function isObject(payload) {
+  return payload !== null && typeof payload === 'object' && !Array.isArray(payload);
+}
+
+function rejectUnknownFields(payload, allowed, errors) {
+  for (const key of Object.keys(payload)) {
+    if (!allowed.includes(key)) errors.push(`未知字段 ${key}`);
+  }
+}
+
 export function validateCreate(payload) {
   const errors = [];
-  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
-    return { value: null, errors: ['请求体必须是 JSON 对象'] };
-  }
+  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
 
   for (const field of FORBIDDEN_CLIENT_FIELDS) {
     if (Object.hasOwn(payload, field)) errors.push(`不允许由客户端指定 ${field}`);
   }
-  for (const key of Object.keys(payload)) {
-    if (!CREATE_FIELDS.includes(key) && !FORBIDDEN_CLIENT_FIELDS.includes(key)) {
-      errors.push(`未知字段 ${key}`);
-    }
-  }
+  rejectUnknownFields(payload, [...CREATE_FIELDS, ...FORBIDDEN_CLIENT_FIELDS], errors);
 
   const value = {};
   for (const field of TEXT_FIELDS) {
@@ -116,13 +126,8 @@ export function validateCreate(payload) {
 
 export function validateCreateUser(payload) {
   const errors = [];
-  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
-    return { value: null, errors: ['请求体必须是 JSON 对象'] };
-  }
-
-  for (const key of Object.keys(payload)) {
-    if (!CREATE_USER_FIELDS.includes(key)) errors.push(`未知字段 ${key}`);
-  }
+  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
+  rejectUnknownFields(payload, CREATE_USER_FIELDS, errors);
 
   const value = {};
   const { studentNo, campusEmail, displayName } = payload;
@@ -145,4 +150,17 @@ export function validateCreateUser(payload) {
   }
 
   return { value: errors.length ? null : value, errors };
+}
+
+export function validateAdvance(payload) {
+  const errors = [];
+  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
+  rejectUnknownFields(payload, ADVANCE_FIELDS, errors);
+
+  const { toState } = payload;
+  if (typeof toState !== 'string' || toState.trim() === '') {
+    errors.push('toState 必须是非空字符串');
+    return { value: null, errors };
+  }
+  return { value: { toState: toState.trim() }, errors };
 }

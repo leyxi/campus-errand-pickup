@@ -6,10 +6,11 @@ import {
   IDENTITY_HEADER,
   ROLES,
   VIEWS,
+  validateAdvance,
   validateCreate,
   validateCreateUser,
 } from './contract.js';
-import { createErrand, listErrands } from './errands.js';
+import { advanceErrand, claimErrand, createErrand, listErrands } from './errands.js';
 import { listMessages } from './messages.js';
 import { createUser, findActiveUser, listUsers, userExists } from './users.js';
 
@@ -19,6 +20,7 @@ const STATIC_FILES = new Map([
   ['/app.js', join(PUBLIC_DIR, 'app.js')],
   ['/style.css', join(PUBLIC_DIR, 'style.css')],
   ['/contract.js', join(SRC_DIR, 'contract.js')],
+  ['/states.js', join(SRC_DIR, 'domain', 'states.js')],
 ]);
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -28,6 +30,9 @@ const MIME = {
 const MAX_BODY_BYTES = 64 * 1024;
 const INVALID_BODY_ERRORS = ['请求体不是合法 JSON 或超过大小限制'];
 const INVALID_IDENTITY_ERRORS = ['当前身份无效'];
+const ADMIN_BLOCKED_ERRORS = ['管理员不参与正常代取流程'];
+const CLAIM_PATH = /^\/api\/errands\/(\d+)\/claim$/;
+const ADVANCE_PATH = /^\/api\/errands\/(\d+)\/advance$/;
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -85,6 +90,16 @@ function requireUser(req, res, context) {
   return user;
 }
 
+function requireCampusUser(req, res, context) {
+  const user = requireUser(req, res, context);
+  if (!user) return null;
+  if (user.role !== ROLES.CAMPUS_USER) {
+    sendErrors(res, 403, ADMIN_BLOCKED_ERRORS);
+    return null;
+  }
+  return user;
+}
+
 export function createAppServer(context) {
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -111,11 +126,8 @@ export function createAppServer(context) {
       }
 
       if (req.method === 'POST' && url.pathname === '/api/errands') {
-        const user = requireUser(req, res, context);
+        const user = requireCampusUser(req, res, context);
         if (!user) return;
-        if (user.role !== ROLES.CAMPUS_USER) {
-          return sendErrors(res, 403, ['管理员不参与正常代取流程']);
-        }
         const parsed = await parseBody(req, res);
         if (!parsed.ok) return;
         const { value, errors } = validateCreate(parsed.payload);
@@ -126,8 +138,40 @@ export function createAppServer(context) {
       if (req.method === 'GET' && url.pathname === '/api/errands') {
         const user = requireUser(req, res, context);
         if (!user) return;
-        const view = url.searchParams.get('view') === VIEWS.MINE ? VIEWS.MINE : VIEWS.HALL;
+        const requested = url.searchParams.get('view');
+        const view = requested === VIEWS.MINE || requested === VIEWS.ASSIGNED
+          ? requested : VIEWS.HALL;
         return sendJson(res, 200, listErrands(context, view, user.id));
+      }
+
+      const claim = req.method === 'POST' && CLAIM_PATH.exec(url.pathname);
+      if (claim) {
+        const user = requireCampusUser(req, res, context);
+        if (!user) return;
+        const result = claimErrand(context, Number(claim[1]), user.id);
+        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
+        if (result.outcome === 'taken') return sendErrors(res, 409, ['该代取单已被接单']);
+        return sendJson(res, 200, result.detail);
+      }
+
+      const advance = req.method === 'POST' && ADVANCE_PATH.exec(url.pathname);
+      if (advance) {
+        const user = requireCampusUser(req, res, context);
+        if (!user) return;
+        const parsed = await parseBody(req, res);
+        if (!parsed.ok) return;
+        const { value, errors } = validateAdvance(parsed.payload);
+        if (errors.length) return sendErrors(res, 400, errors);
+        const result = advanceErrand(context, Number(advance[1]), user.id, value.toState);
+        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
+        if (result.outcome === 'not-assignee') {
+          return sendErrors(res, 403, ['只有接单人可以推进状态']);
+        }
+        if (result.outcome === 'illegal') return sendErrors(res, 409, ['非法状态流转']);
+        if (result.outcome === 'taken') {
+          return sendErrors(res, 409, ['状态已变化，请刷新后重试']);
+        }
+        return sendJson(res, 200, result.detail);
       }
 
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
