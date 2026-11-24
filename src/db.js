@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS errand_order (
   delivery_code   TEXT    NOT NULL,
   category        TEXT    NOT NULL DEFAULT '快递',
   admin_note      TEXT,
+  dispute_flag    INTEGER NOT NULL DEFAULT 0,
   created_at      TEXT    NOT NULL,
   updated_at      TEXT    NOT NULL
 );
@@ -46,10 +47,17 @@ CREATE TABLE IF NOT EXISTS message (
 );
 `;
 
-function ensureAdminNoteColumn(db) {
-  const columns = db.prepare('PRAGMA table_info(errand_order)').all().map((row) => row.name);
-  if (!columns.includes('admin_note')) {
-    db.exec('ALTER TABLE errand_order ADD COLUMN admin_note TEXT');
+const ADDED_COLUMNS = Object.freeze({
+  admin_note: 'ALTER TABLE errand_order ADD COLUMN admin_note TEXT',
+  dispute_flag: 'ALTER TABLE errand_order ADD COLUMN dispute_flag INTEGER NOT NULL DEFAULT 0',
+});
+
+function ensureErrandColumns(db) {
+  const existing = new Set(
+    db.prepare('PRAGMA table_info(errand_order)').all().map((row) => row.name),
+  );
+  for (const [name, statement] of Object.entries(ADDED_COLUMNS)) {
+    if (!existing.has(name)) db.exec(statement);
   }
 }
 
@@ -57,7 +65,7 @@ export function openDatabase(file) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(SCHEMA);
-  ensureAdminNoteColumn(db);
+  ensureErrandColumns(db);
   return db;
 }
 

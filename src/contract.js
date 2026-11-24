@@ -45,6 +45,7 @@ const DETAIL_ROW_TO_FIELD = Object.freeze({
   pickupCode: 'pickup_code',
   shelfNo: 'shelf_no',
   recipientName: 'recipient_name',
+  adminNote: 'admin_note',
 });
 
 const MINE_ROW_TO_FIELD = Object.freeze({

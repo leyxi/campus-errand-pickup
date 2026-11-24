@@ -2,9 +2,7 @@ import { ROLES, toUserSummary } from './contract.js';
 import { listUserRows } from './db.js';
 
 export function listUsers(db) {
-  return listUserRows(db)
-    .filter((row) => row.disabled === 0)
-    .map(toUserSummary);
+  return listUserRows(db).map(toUserSummary);
 }
 
 export function findActiveUser(db, id) {

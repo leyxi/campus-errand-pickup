@@ -1,6 +1,5 @@
 import {
   DETAIL_FIELDS,
-  DISPUTE_FIELDS,
   IDENTITY_HEADER,
   MESSAGE_FIELDS,
   MINE_FIELDS,
@@ -137,6 +136,17 @@ function renderTable(targetId, rows, {
   target.append(table);
 }
 
+function fillSelect(targetId, users, labelOf) {
+  const select = document.getElementById(targetId);
+  select.replaceChildren();
+  for (const user of users) {
+    const option = document.createElement('option');
+    option.value = String(user.id);
+    option.textContent = labelOf(user);
+    select.append(option);
+  }
+}
+
 function assignedActions(row) {
   if (row.status === DELIVERED_STATE) {
     return [{
@@ -155,7 +165,7 @@ function mineActions(row) {
     return [{ label: '取消代取单', onClick: () => cancelErrand(row.id) }];
   }
   if (row.status === COMPLETED_STATE || row.status === CANCELLED_STATE) return [];
-  return [{ label: '需管理员仲裁', disabled: true }];
+  return [{ label: '提请纠纷', onClick: () => raiseDispute(row.id) }];
 }
 
 function disputeActions(row) {
@@ -199,7 +209,7 @@ function renderMessages(rows) {
 
 function renderDisputes(rows) {
   renderTable('dispute-list', rows, {
-    columns: DISPUTE_FIELDS,
+    columns: SUMMARY_FIELDS,
     labels: COLUMN_LABELS,
     emptyText: '暂无纠纷',
     formatter: { reward: (value) => `¥ ${Number(value).toFixed(2)}` },
@@ -276,6 +286,10 @@ function cancelErrand(id) {
   return actOnErrand(`/api/errands/${id}/cancel`, {}, '取消');
 }
 
+function raiseDispute(id) {
+  return actOnErrand(`/api/errands/${id}/dispute`, {}, '提请纠纷');
+}
+
 function resolveDispute(id, outcome, note) {
   return actOnErrand(`/api/disputes/${id}/resolve`, { outcome, note }, '仲裁');
 }
@@ -292,30 +306,19 @@ async function loadUsers() {
   const response = await apiFetch('/api/users');
   currentUsers = await response.json();
 
-  const select = document.getElementById('identity-switch');
-  select.replaceChildren();
-  for (const user of currentUsers) {
-    const option = document.createElement('option');
-    option.value = String(user.id);
-    option.textContent = `${user.displayName}（${user.role}）`;
-    select.append(option);
-  }
-
-  const disableSelect = document.getElementById('disable-user-select');
-  disableSelect.replaceChildren();
-  for (const user of currentUsers.filter((item) => item.role === ROLES.CAMPUS_USER)) {
-    const option = document.createElement('option');
-    option.value = String(user.id);
-    option.textContent = user.displayName;
-    disableSelect.append(option);
-  }
+  fillSelect('identity-switch', currentUsers, (user) => `${user.displayName}（${user.role}）`);
+  fillSelect(
+    'disable-user-select',
+    currentUsers.filter((user) => user.role === ROLES.CAMPUS_USER),
+    (user) => user.displayName,
+  );
 
   const stored = localStorage.getItem(USER_ID_KEY);
   if (!currentUsers.some((user) => String(user.id) === stored)) {
     const first = currentUsers.find((user) => user.role === ROLES.CAMPUS_USER);
     localStorage.setItem(USER_ID_KEY, String(first.id));
   }
-  select.value = localStorage.getItem(USER_ID_KEY);
+  document.getElementById('identity-switch').value = localStorage.getItem(USER_ID_KEY);
   updateIdentityNote();
   updateAdminViews();
 }

@@ -73,6 +73,10 @@ async function cancel(errandId, userId = publisher.id) {
   return { response, body: await response.json() };
 }
 
+async function raiseDispute(errandId, userId = publisher.id) {
+  return fetch(`${base}/api/errands/${errandId}/dispute`, as(userId, { method: 'POST' }));
+}
+
 async function getList(userId, view) {
   return fetch(`${base}/api/errands?view=${view}`, as(userId))
     .then((response) => response.json());
@@ -107,6 +111,12 @@ async function freshClaimed() {
   const created = (await publish()).body;
   await claim(created.id);
   return created.id;
+}
+
+async function freshDisputed() {
+  const id = await freshClaimed();
+  await raiseDispute(id);
+  return id;
 }
 
 async function createCampusUser(studentNo) {
@@ -152,11 +162,34 @@ test('非发单人不能取消', async () => {
   assert.equal(result.response.status, 403);
 });
 
-test('纠纷视图列出接单后未收场的代取单', async () => {
+test('当事人可提请纠纷', async () => {
   const id = await freshClaimed();
-  const response = await getDisputes();
-  const rows = await response.json();
+  const response = await raiseDispute(id);
+  assert.equal(response.status, 200);
+});
+
+test('非当事人不能提请纠纷', async () => {
+  const id = await freshClaimed();
+  const response = await raiseDispute(id, stranger.id);
+  assert.equal(response.status, 403);
+});
+
+test('待接单的代取单不能提请纠纷', async () => {
+  const created = (await publish()).body;
+  const response = await raiseDispute(created.id);
+  assert.equal(response.status, 409);
+});
+
+test('纠纷视图列出已提请纠纷的代取单', async () => {
+  const id = await freshDisputed();
+  const rows = await (await getDisputes()).json();
   assert.ok(rows.some((row) => row.id === id));
+});
+
+test('纠纷视图不列未提请纠纷的代取单', async () => {
+  const id = await freshClaimed();
+  const rows = await (await getDisputes()).json();
+  assert.equal(rows.some((row) => row.id === id), false);
 });
 
 test('纠纷视图不列待接单的代取单', async () => {
@@ -171,41 +204,62 @@ test('非管理员不能查看纠纷视图', async () => {
 });
 
 test('管理员可把纠纷置为已取消', async () => {
-  const id = await freshClaimed();
+  const id = await freshDisputed();
   const result = await resolve(id, '已取消', '取件信息填错');
   assert.equal(result.response.status, 200);
   assert.equal(result.body.status, '已取消');
 });
 
 test('管理员可把纠纷强制完成', async () => {
-  const id = await freshClaimed();
+  const id = await freshDisputed();
   const result = await resolve(id, '已完成', '确认已送达但送达确认码遗失');
   assert.equal(result.response.status, 200);
   assert.equal(result.body.status, '已完成');
 });
 
 test('仲裁必须记录备注', async () => {
-  const id = await freshClaimed();
+  const id = await freshDisputed();
   const result = await resolve(id, '已取消', '');
   assert.equal(result.response.status, 400);
   assert.ok(result.body.errors.some((error) => error.includes('note')));
 });
 
 test('仲裁备注出现在响应中', async () => {
-  const id = await freshClaimed();
+  const id = await freshDisputed();
   const result = await resolve(id, '已取消', '接单人失联');
   assert.equal(result.body.adminNote, '接单人失联');
 });
 
+test('仲裁备注可在发单 tab 回看', async () => {
+  const id = await freshDisputed();
+  await resolve(id, '已取消', '取件信息填错');
+  const row = (await getList(publisher.id, VIEWS.MINE)).find((item) => item.id === id);
+  assert.equal(row.adminNote, '取件信息填错');
+});
+
+test('仲裁备注可在接单 tab 回看', async () => {
+  const id = await freshDisputed();
+  await resolve(id, '已完成', '确认已送达');
+  const row = (await getList(assignee.id, VIEWS.ASSIGNED)).find((item) => item.id === id);
+  assert.equal(row.adminNote, '确认已送达');
+});
+
 test('仲裁后代取单从纠纷视图消失', async () => {
-  const id = await freshClaimed();
+  const id = await freshDisputed();
   await resolve(id, '已取消', '取件信息填错');
   const rows = await (await getDisputes()).json();
   assert.equal(rows.some((row) => row.id === id), false);
 });
 
-test('非管理员不能仲裁', async () => {
+test('未提请纠纷的代取单不能仲裁', async () => {
   const id = await freshClaimed();
+  const result = await resolve(id, '已取消', '备注');
+  assert.equal(result.response.status, 409);
+  assert.ok(result.body.errors.some((error) => error.includes('提请纠纷')));
+});
+
+test('非管理员不能仲裁', async () => {
+  const id = await freshDisputed();
   const result = await resolve(id, '已取消', '备注', publisher.id);
   assert.equal(result.response.status, 403);
 });
@@ -240,7 +294,7 @@ test('取消写入站内消息', async () => {
 });
 
 test('仲裁写入站内消息', async () => {
-  const id = await freshClaimed();
+  const id = await freshDisputed();
   await resolve(id, '已完成', '确认已送达');
   const messages = (await getMessages(publisher.id))
     .filter((message) => message.errandId === id);

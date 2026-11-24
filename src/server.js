@@ -20,6 +20,7 @@ import {
   createErrand,
   listDisputes,
   listErrands,
+  raiseDispute,
   resolveDispute,
 } from './errands.js';
 import { listMessages } from './messages.js';
@@ -47,6 +48,7 @@ const CLAIM_PATH = /^\/api\/errands\/(\d+)\/claim$/;
 const ADVANCE_PATH = /^\/api\/errands\/(\d+)\/advance$/;
 const COMPLETE_PATH = /^\/api\/errands\/(\d+)\/complete$/;
 const CANCEL_PATH = /^\/api\/errands\/(\d+)\/cancel$/;
+const DISPUTE_PATH = /^\/api\/errands\/(\d+)\/dispute$/;
 const RESOLVE_PATH = /^\/api\/disputes\/(\d+)\/resolve$/;
 const DISABLE_PATH = /^\/api\/users\/(\d+)\/disable$/;
 
@@ -174,6 +176,9 @@ export function createAppServer(context) {
         if (errors.length) return sendErrors(res, 400, errors);
         const result = resolveDispute(context, Number(resolve[1]), value.outcome, value.note);
         if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
+        if (result.outcome === 'not-flagged') {
+          return sendErrors(res, 409, ['该代取单尚未提请纠纷']);
+        }
         if (result.outcome === 'already-settled') {
           return sendErrors(res, 409, ['该代取单已收场，无需仲裁']);
         }
@@ -256,6 +261,21 @@ export function createAppServer(context) {
         }
         if (result.outcome === 'stale') {
           return sendErrors(res, 409, ['状态已变化，请刷新后重试']);
+        }
+        return sendJson(res, 200, result.detail);
+      }
+
+      const dispute = req.method === 'POST' && DISPUTE_PATH.exec(url.pathname);
+      if (dispute) {
+        const user = requireCampusUser(req, res, context);
+        if (!user) return;
+        const result = raiseDispute(context, Number(dispute[1]), user.id);
+        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
+        if (result.outcome === 'not-party') {
+          return sendErrors(res, 403, ['只有该代取单的发单人或接单人可以提请纠纷']);
+        }
+        if (result.outcome === 'already-settled') {
+          return sendErrors(res, 409, ['该代取单不在可提请纠纷的状态']);
         }
         return sendJson(res, 200, result.detail);
       }

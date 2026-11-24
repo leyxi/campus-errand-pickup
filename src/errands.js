@@ -49,10 +49,16 @@ const CANCEL_SQL = `
    WHERE id = ? AND status = ? AND publisher_id = ?
 `;
 
+const RAISE_DISPUTE_SQL = `
+  UPDATE errand_order SET dispute_flag = 1, updated_at = ?
+   WHERE id = ? AND assignee_id IS NOT NULL AND status IN (?, ?, ?)
+     AND (publisher_id = ? OR assignee_id = ?)
+`;
+
 const RESOLVE_SQL = `
   UPDATE errand_order
      SET status = ?, admin_note = ?, updated_at = ?
-   WHERE id = ? AND assignee_id IS NOT NULL AND status IN (?, ?, ?)
+   WHERE id = ? AND dispute_flag = 1 AND assignee_id IS NOT NULL AND status IN (?, ?, ?)
 `;
 
 const VIEW_QUERIES = Object.freeze({
@@ -192,10 +198,27 @@ export function cancelErrand({ db }, errandId, userId) {
   return { outcome: 'ok', detail: toErrandDetail(updated) };
 }
 
+export function raiseDispute({ db }, errandId, userId) {
+  const row = findRow(db, errandId);
+  if (!row) return { outcome: 'missing' };
+  if (row.publisher_id !== userId && row.assignee_id !== userId) {
+    return { outcome: 'not-party' };
+  }
+  if (!DISPUTE_STATES.includes(row.status)) return { outcome: 'already-settled' };
+  db.prepare(RAISE_DISPUTE_SQL).run(
+    new Date().toISOString(),
+    errandId,
+    ...DISPUTE_STATES,
+    userId,
+    userId,
+  );
+  return { outcome: 'ok', detail: toDisputeSummary(findRow(db, errandId)) };
+}
+
 export function listDisputes({ db }) {
   return db.prepare(`
     SELECT * FROM errand_order
-     WHERE assignee_id IS NOT NULL AND status IN (?, ?, ?)
+     WHERE dispute_flag = 1 AND assignee_id IS NOT NULL AND status IN (?, ?, ?)
      ORDER BY created_at DESC, id DESC
   `).all(...DISPUTE_STATES).map(toDisputeSummary);
 }
@@ -203,6 +226,7 @@ export function listDisputes({ db }) {
 export function resolveDispute({ db }, errandId, outcome, note) {
   const row = findRow(db, errandId);
   if (!row) return { outcome: 'missing' };
+  if (row.dispute_flag !== 1) return { outcome: 'not-flagged' };
   if (!DISPUTE_STATES.includes(row.status)) return { outcome: 'already-settled' };
 
   const result = db.prepare(RESOLVE_SQL).run(
