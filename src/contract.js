@@ -34,6 +34,13 @@ const ERRAND_ROW_TO_FIELD = Object.freeze({
   createdAt: 'created_at',
 });
 
+const MINE_ROW_TO_FIELD = Object.freeze({
+  ...ERRAND_ROW_TO_FIELD,
+  pickupCode: 'pickup_code',
+  shelfNo: 'shelf_no',
+  recipientName: 'recipient_name',
+});
+
 const USER_ROW_TO_FIELD = Object.freeze({
   id: 'id',
   displayName: 'display_name',
@@ -48,6 +55,7 @@ const MESSAGE_ROW_TO_FIELD = Object.freeze({
 });
 
 export const SUMMARY_FIELDS = Object.freeze(Object.keys(ERRAND_ROW_TO_FIELD));
+export const MINE_FIELDS = Object.freeze(Object.keys(MINE_ROW_TO_FIELD));
 export const USER_FIELDS = Object.freeze(Object.keys(USER_ROW_TO_FIELD));
 export const MESSAGE_FIELDS = Object.freeze(Object.keys(MESSAGE_ROW_TO_FIELD));
 
@@ -58,6 +66,7 @@ function project(row, mapping) {
 }
 
 export const toSummary = (row) => project(row, ERRAND_ROW_TO_FIELD);
+export const toMineDetail = (row) => project(row, MINE_ROW_TO_FIELD);
 export const toUserSummary = (row) => project(row, USER_ROW_TO_FIELD);
 export const toMessageSummary = (row) => project(row, MESSAGE_ROW_TO_FIELD);
 

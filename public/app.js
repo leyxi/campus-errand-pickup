@@ -1,6 +1,7 @@
 import {
   IDENTITY_HEADER,
   MESSAGE_FIELDS,
+  MINE_FIELDS,
   ROLES,
   SUMMARY_FIELDS,
   VIEWS,
@@ -15,6 +16,9 @@ const COLUMN_LABELS = {
   deliveryPoint: '校内交付点',
   reward: '报酬',
   createdAt: '发布时间',
+  pickupCode: '取件码',
+  shelfNo: '货架号',
+  recipientName: '收件人姓名',
 };
 
 const MESSAGE_LABELS = {
@@ -73,14 +77,18 @@ function renderTable(targetId, rows, { columns, labels, emptyText, formatter = {
 
 function renderLists(hall, mine) {
   const formatter = { reward: (value) => `¥ ${Number(value).toFixed(2)}` };
-  const options = {
+  renderTable('hall-list', hall, {
     columns: SUMMARY_FIELDS,
     labels: COLUMN_LABELS,
     emptyText: '暂无代取单',
     formatter,
-  };
-  renderTable('hall-list', hall, options);
-  renderTable('mine-list', mine, options);
+  });
+  renderTable('mine-list', mine, {
+    columns: MINE_FIELDS,
+    labels: COLUMN_LABELS,
+    emptyText: '暂无代取单',
+    formatter,
+  });
 }
 
 function renderMessages(rows) {

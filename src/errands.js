@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { toSummary, VIEWS } from './contract.js';
+import { toMineDetail, toSummary, VIEWS } from './contract.js';
 import { INITIAL_STATE } from './domain/states.js';
 import { recordStatusChange } from './messages.js';
 
@@ -44,12 +44,12 @@ export function createErrand({ db }, value, publisherId) {
 }
 
 export function listErrands({ db }, view, publisherId) {
-  const rows = view === VIEWS.MINE
-    ? db.prepare(
-        'SELECT * FROM errand_order WHERE publisher_id = ? ORDER BY created_at DESC, id DESC',
-      ).all(publisherId)
-    : db.prepare(
-        'SELECT * FROM errand_order WHERE status = ? ORDER BY created_at DESC, id DESC',
-      ).all(INITIAL_STATE);
-  return rows.map(toSummary);
+  if (view === VIEWS.MINE) {
+    return db.prepare(
+      'SELECT * FROM errand_order WHERE publisher_id = ? ORDER BY created_at DESC, id DESC',
+    ).all(publisherId).map(toMineDetail);
+  }
+  return db.prepare(
+    'SELECT * FROM errand_order WHERE status = ? ORDER BY created_at DESC, id DESC',
+  ).all(INITIAL_STATE).map(toSummary);
 }
