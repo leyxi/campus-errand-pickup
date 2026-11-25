@@ -54,6 +54,13 @@ function setupNav() {
       refreshAll();
     });
   }
+  window.addEventListener('hashchange', () => {
+    const name = location.hash.slice(1);
+    if (name !== activeView) {
+      showView(name);
+      refreshAll();
+    }
+  });
 }
 
 async function loadLists() {
