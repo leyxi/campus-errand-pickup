@@ -1,48 +1,15 @@
-import {
-  DETAIL_FIELDS,
-  IDENTITY_HEADER,
-  MESSAGE_FIELDS,
-  MINE_FIELDS,
-  RESOLVE_OUTCOMES,
-  ROLES,
-  SUMMARY_FIELDS,
-  VIEWS,
-} from '/contract.js';
-import {
-  ADVANCE_TARGETS,
-  CANCELLED_STATE,
-  COMPLETED_STATE,
-  DELIVERED_STATE,
-  INITIAL_STATE,
-  NORMAL_TRANSITIONS,
-} from '/states.js';
+import { IDENTITY_HEADER, ROLES, VIEWS } from '/contract.js';
+import { fillSelect } from './ui.js';
+import { renderHall } from './views/hall.js';
+import { renderMine, setupTabs } from './views/mine.js';
+import { renderMessages } from './views/messages.js';
+import { renderDisputes } from './views/admin.js';
 
 const USER_ID_KEY = 'campus-errand.user-id';
-
-const COLUMN_LABELS = {
-  id: '编号',
-  status: '状态',
-  pickupPoint: '校内取件点',
-  deliveryPoint: '校内交付点',
-  reward: '报酬',
-  createdAt: '发布时间',
-  pickupCode: '取件码',
-  shelfNo: '货架号',
-  recipientName: '收件人姓名',
-  deliveryCode: '送达确认码',
-  adminNote: '仲裁备注',
-};
-
-const MESSAGE_LABELS = {
-  id: '编号',
-  errandId: '代取单',
-  body: '内容',
-  createdAt: '时间',
-};
-
-const RESOLVE_LABELS = { 已取消: '置为已取消', 已完成: '强制完成' };
+const VIEW_IDS = ['hall', 'publish', 'mine', 'messages', 'account', 'admin'];
 
 let currentUsers = [];
+let activeView = 'hall';
 
 function apiFetch(path, options = {}) {
   const headers = new Headers(options.headers ?? {});
@@ -51,209 +18,8 @@ function apiFetch(path, options = {}) {
   return fetch(path, { ...options, headers });
 }
 
-function renderTable(targetId, rows, {
-  columns, labels, emptyText, formatter = {}, actions = null,
-}) {
-  const target = document.getElementById(targetId);
-  target.replaceChildren();
-
-  if (!Array.isArray(rows) || rows.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'empty';
-    empty.textContent = emptyText;
-    target.append(empty);
-    return;
-  }
-
-  const table = document.createElement('table');
-  const head = document.createElement('thead');
-  const headRow = document.createElement('tr');
-  for (const column of columns) {
-    const th = document.createElement('th');
-    th.textContent = labels[column] ?? column;
-    headRow.append(th);
-  }
-  if (actions) {
-    const th = document.createElement('th');
-    th.textContent = '操作';
-    headRow.append(th);
-  }
-  head.append(headRow);
-  table.append(head);
-
-  const body = document.createElement('tbody');
-  for (const row of rows) {
-    const tr = document.createElement('tr');
-    for (const column of columns) {
-      const td = document.createElement('td');
-      const value = row[column];
-      td.textContent = formatter[column] ? formatter[column](value) : String(value ?? '');
-      tr.append(td);
-    }
-    if (actions) {
-      const td = document.createElement('td');
-      for (const action of actions(row)) {
-        if (action.type === 'resolve') {
-          const input = document.createElement('input');
-          input.type = 'text';
-          input.className = 'row-note';
-          input.placeholder = '仲裁备注';
-          td.append(input);
-          for (const option of action.options) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'row-action';
-            button.textContent = option.label;
-            button.addEventListener('click', () => action.onSubmit(input.value.trim(), option.outcome));
-            td.append(button);
-          }
-          continue;
-        }
-
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'row-action';
-        button.textContent = action.label;
-        button.disabled = Boolean(action.disabled);
-        if (action.input) {
-          const input = document.createElement('input');
-          input.type = 'text';
-          input.maxLength = 6;
-          input.className = 'row-code';
-          input.placeholder = '送达确认码';
-          button.addEventListener('click', () => action.onSubmit(input.value.trim()));
-          td.append(input, button);
-        } else {
-          if (action.onClick) button.addEventListener('click', action.onClick);
-          td.append(button);
-        }
-      }
-      tr.append(td);
-    }
-    body.append(tr);
-  }
-  table.append(body);
-  target.append(table);
-}
-
-function fillSelect(targetId, users, labelOf) {
-  const select = document.getElementById(targetId);
-  select.replaceChildren();
-  for (const user of users) {
-    const option = document.createElement('option');
-    option.value = String(user.id);
-    option.textContent = labelOf(user);
-    select.append(option);
-  }
-}
-
-function assignedActions(row) {
-  if (row.status === DELIVERED_STATE) {
-    return [{
-      label: '确认完成',
-      input: true,
-      onSubmit: (code) => completeErrand(row.id, code),
-    }];
-  }
-  const next = NORMAL_TRANSITIONS[row.status]?.[0];
-  if (!next || !ADVANCE_TARGETS.includes(next)) return [];
-  return [{ label: `标记${next}`, onClick: () => advanceErrand(row.id, next) }];
-}
-
-function mineActions(row) {
-  if (row.status === INITIAL_STATE) {
-    return [{ label: '取消代取单', onClick: () => cancelErrand(row.id) }];
-  }
-  if (row.status === COMPLETED_STATE || row.status === CANCELLED_STATE) return [];
-  return [{ label: '提请纠纷', onClick: () => raiseDispute(row.id) }];
-}
-
-function disputeActions(row) {
-  return [{
-    type: 'resolve',
-    options: RESOLVE_OUTCOMES.map((outcome) => ({ label: RESOLVE_LABELS[outcome], outcome })),
-    onSubmit: (note, outcome) => resolveDispute(row.id, outcome, note),
-  }];
-}
-
-function renderLists(hall, mine, assigned) {
-  const shared = {
-    labels: COLUMN_LABELS,
-    emptyText: '暂无代取单',
-    formatter: { reward: (value) => `¥ ${Number(value).toFixed(2)}` },
-  };
-  renderTable('hall-list', hall, {
-    ...shared,
-    columns: SUMMARY_FIELDS,
-    actions: (row) => [{ label: '抢单', onClick: () => claimErrand(row.id) }],
-  });
-  renderTable('mine-list', mine, {
-    ...shared,
-    columns: MINE_FIELDS,
-    actions: mineActions,
-  });
-  renderTable('assigned-list', assigned, {
-    ...shared,
-    columns: DETAIL_FIELDS,
-    actions: assignedActions,
-  });
-}
-
-function renderMessages(rows) {
-  renderTable('message-list', rows, {
-    columns: MESSAGE_FIELDS,
-    labels: MESSAGE_LABELS,
-    emptyText: '暂无站内消息',
-  });
-}
-
-function renderTimeline(rows) {
-  const target = document.getElementById('timeline-list');
-  target.replaceChildren();
-  if (!Array.isArray(rows) || rows.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'empty';
-    empty.textContent = '暂无留痕';
-    target.append(empty);
-    return;
-  }
-
-  const grouped = new Map();
-  for (const row of rows) {
-    const key = row.errandId ?? '无关联代取单';
-    if (!grouped.has(key)) grouped.set(key, []);
-    grouped.get(key).push(row);
-  }
-
-  for (const [errandId, messages] of grouped) {
-    const details = document.createElement('details');
-    details.className = 'timeline';
-    const summary = document.createElement('summary');
-    summary.textContent = `代取单 #${errandId} · ${messages.length} 条留痕`;
-    details.append(summary);
-
-    const list = document.createElement('ol');
-    const chronological = [...messages].sort(
-      (a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || a.id - b.id,
-    );
-    for (const message of chronological) {
-      const item = document.createElement('li');
-      item.textContent = `${message.body}（${message.createdAt}）`;
-      list.append(item);
-    }
-    details.append(list);
-    target.append(details);
-  }
-}
-
-function renderDisputes(rows) {
-  renderTable('dispute-list', rows, {
-    columns: SUMMARY_FIELDS,
-    labels: COLUMN_LABELS,
-    emptyText: '暂无纠纷',
-    formatter: { reward: (value) => `¥ ${Number(value).toFixed(2)}` },
-    actions: disputeActions,
-  });
+function status(text) {
+  document.getElementById('status-message').textContent = text;
 }
 
 function isAdmin() {
@@ -261,26 +27,31 @@ function isAdmin() {
   return currentUsers.find((user) => user.id === id)?.role === ROLES.ADMIN;
 }
 
-function updateAdminViews() {
-  const visible = isAdmin();
-  document.getElementById('admin-disputes').hidden = !visible;
-  document.getElementById('admin-users').hidden = !visible;
+function showView(name) {
+  const target = VIEW_IDS.includes(name) && (name !== 'admin' || isAdmin()) ? name : 'hall';
+  activeView = target;
+  for (const id of VIEW_IDS) {
+    document.getElementById(`view-${id}`).hidden = id !== target;
+    const button = document.querySelector(`.nav-item[data-view="${id}"]`);
+    if (!button) continue;
+    const active = id === target;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-current', active ? 'page' : 'false');
+  }
+  history.replaceState(null, '', `#${target}`);
 }
 
-function setupTabs() {
-  const pairs = [
-    { button: 'tab-mine', panel: 'panel-mine' },
-    { button: 'tab-assigned', panel: 'panel-assigned' },
-  ];
-  for (const selected of pairs) {
-    document.getElementById(selected.button).addEventListener('click', () => {
-      for (const item of pairs) {
-        const active = item.button === selected.button;
-        const button = document.getElementById(item.button);
-        button.classList.toggle('is-active', active);
-        button.setAttribute('aria-selected', String(active));
-        document.getElementById(item.panel).hidden = !active;
-      }
+function updateAdminViews() {
+  const visible = isAdmin();
+  document.getElementById('nav-admin').hidden = !visible;
+  if (!visible && activeView === 'admin') showView('hall');
+}
+
+function setupNav() {
+  for (const button of document.querySelectorAll('.nav-item')) {
+    button.addEventListener('click', () => {
+      showView(button.dataset.view);
+      refreshAll();
     });
   }
 }
@@ -291,20 +62,24 @@ async function loadLists() {
     apiFetch(`/api/errands?view=${VIEWS.MINE}`).then((response) => response.json()),
     apiFetch(`/api/errands?view=${VIEWS.ASSIGNED}`).then((response) => response.json()),
   ]);
-  renderLists(hall, mine, assigned);
+  renderHall(hall, claimErrand);
+  renderMine(mine, assigned, {
+    onCancel: cancelErrand,
+    onRaiseDispute: raiseDispute,
+    onAdvance: advanceErrand,
+    onComplete: completeErrand,
+  });
 }
 
 async function loadMessages() {
   const response = await apiFetch('/api/messages');
-  const rows = await response.json();
-  renderMessages(rows);
-  renderTimeline(rows);
+  renderMessages(await response.json());
 }
 
 async function loadDisputes() {
   if (!isAdmin()) return;
   const response = await apiFetch('/api/disputes');
-  renderDisputes(response.ok ? await response.json() : []);
+  renderDisputes(response.ok ? await response.json() : [], resolveDispute);
 }
 
 async function refreshAll() {
@@ -312,7 +87,6 @@ async function refreshAll() {
 }
 
 async function actOnErrand(path, body, label) {
-  const message = document.getElementById('form-message');
   try {
     const response = await apiFetch(path, {
       method: 'POST',
@@ -320,12 +94,12 @@ async function actOnErrand(path, body, label) {
       body: JSON.stringify(body),
     });
     const result = await response.json();
-    message.textContent = response.ok
+    status(response.ok
       ? `${label}成功，当前状态：${result.status}`
-      : `${label}失败：${(result.errors ?? []).join('；')}`;
+      : `${label}失败：${(result.errors ?? []).join('；')}`);
     await refreshAll();
   } catch {
-    message.textContent = `${label}失败：无法连接本地服务`;
+    status(`${label}失败：无法连接本地服务`);
   }
 }
 
@@ -397,16 +171,15 @@ document.getElementById('refresh-button').addEventListener('click', refreshAll);
 
 document.getElementById('disable-user-button').addEventListener('click', async () => {
   const id = document.getElementById('disable-user-select').value;
-  const message = document.getElementById('admin-message');
   try {
     const response = await apiFetch(`/api/users/${id}/disable`, { method: 'POST' });
-    message.textContent = response.ok
+    status(response.ok
       ? '校园用户账号已禁用'
-      : `禁用失败：${((await response.json()).errors ?? []).join('；')}`;
+      : `禁用失败：${((await response.json()).errors ?? []).join('；')}`);
     await loadUsers();
     await refreshAll();
   } catch {
-    message.textContent = '禁用失败：无法连接本地服务';
+    status('禁用失败：无法连接本地服务');
   }
 });
 
@@ -414,7 +187,6 @@ document.getElementById('publish-form').addEventListener('submit', async (event)
   event.preventDefault();
   const form = event.currentTarget;
   const data = new FormData(form);
-  const message = document.getElementById('form-message');
   const payload = {
     pickupPoint: data.get('pickupPoint'),
     deliveryPoint: data.get('deliveryPoint'),
@@ -432,14 +204,14 @@ document.getElementById('publish-form').addEventListener('submit', async (event)
     });
     const result = await response.json();
     if (!response.ok) {
-      message.textContent = `发布失败：${(result.errors ?? []).join('；')}`;
+      status(`发布失败：${(result.errors ?? []).join('；')}`);
       return;
     }
-    message.textContent = `已发布代取单 #${result.id}，状态：${result.status}`;
+    status(`已发布代取单 #${result.id}，状态：${result.status}`);
     form.reset();
     await refreshAll();
   } catch {
-    message.textContent = '发布失败：无法连接本地服务';
+    status('发布失败：无法连接本地服务');
   }
 });
 
@@ -447,7 +219,6 @@ document.getElementById('user-form').addEventListener('submit', async (event) =>
   event.preventDefault();
   const form = event.currentTarget;
   const data = new FormData(form);
-  const message = document.getElementById('user-form-message');
   const payload = {
     studentNo: data.get('studentNo'),
     campusEmail: data.get('campusEmail'),
@@ -461,17 +232,19 @@ document.getElementById('user-form').addEventListener('submit', async (event) =>
     });
     const result = await response.json();
     if (!response.ok) {
-      message.textContent = `新建失败：${(result.errors ?? []).join('；')}`;
+      status(`新建失败：${(result.errors ?? []).join('；')}`);
       return;
     }
-    message.textContent = `已创建校园用户：${result.displayName}`;
+    status(`已创建校园用户：${result.displayName}`);
     form.reset();
     await loadUsers();
   } catch {
-    message.textContent = '新建失败：无法连接本地服务';
+    status('新建失败：无法连接本地服务');
   }
 });
 
 setupTabs();
+setupNav();
 await loadUsers();
+showView(location.hash.slice(1));
 await refreshAll();

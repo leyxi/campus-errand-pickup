@@ -30,6 +30,11 @@ const SRC_DIR = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(SRC_DIR, '..', 'public');
 const STATIC_FILES = new Map([
   ['/app.js', join(PUBLIC_DIR, 'app.js')],
+  ['/ui.js', join(PUBLIC_DIR, 'ui.js')],
+  ['/views/hall.js', join(PUBLIC_DIR, 'views', 'hall.js')],
+  ['/views/mine.js', join(PUBLIC_DIR, 'views', 'mine.js')],
+  ['/views/messages.js', join(PUBLIC_DIR, 'views', 'messages.js')],
+  ['/views/admin.js', join(PUBLIC_DIR, 'views', 'admin.js')],
   ['/style.css', join(PUBLIC_DIR, 'style.css')],
   ['/contract.js', join(SRC_DIR, 'contract.js')],
   ['/states.js', join(SRC_DIR, 'domain', 'states.js')],

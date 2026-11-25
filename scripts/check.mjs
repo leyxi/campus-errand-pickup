@@ -23,8 +23,10 @@ const avoidWords = [...glossary.matchAll(/^_Avoid_:\s*(.+)$/gm)]
   .flatMap((match) => match[1].split(/[、,，]/).map((word) => word.trim()))
   .filter(Boolean);
 
-for (const path of ['public/index.html', 'public/app.js']) {
-  let text = read(join(ROOT, path));
+const interfaceFiles = walk(join(ROOT, 'public')).filter((file) => /\.(html|js)$/.test(file));
+for (const file of interfaceFiles) {
+  const path = rel(file);
+  let text = read(file);
   for (const term of definedTerms) text = text.split(term).join('');
   const hits = avoidWords.filter((word) => text.includes(word));
   if (hits.length) problems.push(`${path}: 界面文案命中术语表禁词 ${hits.join('、')}`);
