@@ -23,7 +23,7 @@
 - 定位：课程设计/毕设原型，本地演示一条完整闭环，不上线、不接真实支付（复审结论见 `docs/adr/` 的定位复审记录，全部维持）
 - 范围：校内快递单件代取，一单一件；不做代买、跨校区、预约时段
 - 技术栈：Node 22 `node:http` + `node:sqlite` + 原生 ES Modules，**零 npm 依赖**
-- 流程：六状态（正常路径五步 + 终止态「已取消」）+ 抢单 + 两阶段凭证；异常收敛为管理员人工仲裁
+- 流程：六状态（正常路径五步 + 终止态「已取消」）+ 抢单 + 两阶段凭证；接单之后的异常需先显式提请纠纷，再由管理员人工仲裁
 
 已收口：
 - 实现票全部完成，**没有未完成的前沿票**。票文件顶部 `Status: done` 且验收清单全部勾选。
@@ -52,7 +52,7 @@ GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30 -o ConnectTimeout=20" git push
 
 1. 打开工作区 `G:/workbuddy`（不是子目录），这样能读到 `AGENTS.md` 和 `.workbuddy/memory/`。
 2. 告诉新助手：「继续校园跑腿代取系统项目，先读 `G:/workbuddy/campus-errand-pickup/PROJECT_HANDOFF.md`」。
-3. **设计与实现均已收口，不要重新拷问需求**。定位已经复审过并维持，结论见 `docs/adr/` 的定位复审记录（ADR-0014）。先读 `GLOSSARY.md`、`docs/adr/`、`.scratch/campus-errand/spec.md` 与 `docs/DEMO.md`；`issues/` 里全部票都是 `Status: done`，没有待认领的前沿票。
+3. **设计与实现均已收口，定位已复审并维持，接手时不必再拷问需求**（复审结论见 `docs/adr/` 的定位复审记录，ADR-0014）。先读 `GLOSSARY.md`、`docs/adr/`、`.scratch/campus-errand/spec.md` 与 `docs/DEMO.md`；`issues/` 里全部票都是 `Status: done`，没有待认领的前沿票。
 4. 实现票用 `/implement`，完成后跑 `/code-review`；`/implement` 会提交到当前分支但**不会 push**，需要单独推送。
 
 ## 关联文档
