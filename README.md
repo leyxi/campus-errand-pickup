@@ -4,7 +4,7 @@
 
 ## 项目状态
 
-九张垂直切片票 `01`～`09` 已全部完成，设计与实现均已收口。实现进度与验收清单见 `.scratch/campus-errand/issues/`。
+实现票已全部完成（票文件顶部 `Status: done`），设计与实现均已收口。票号、进度与验收清单以 `.scratch/campus-errand/issues/` 目录为准。
 
 ## 零安装启动
 

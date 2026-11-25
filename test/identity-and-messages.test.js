@@ -158,7 +158,7 @@ test('管理员不能发布代取单', async () => {
   assert.equal(result.response.status, 403);
 });
 
-test('管理员不参与正常代取流程', async () => {
+test('管理员不能抢单', async () => {
   const created = (await postErrand(u1.id)).body;
   const response = await fetch(
     `${base}/api/errands/${created.id}/claim`,

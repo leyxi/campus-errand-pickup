@@ -10,13 +10,13 @@
 
 ## 当前状态（截至 2026-11-25 09:05）
 
-设计与实现均已收口，九张实现票 `01`～`09` 全部完成。提交节点以 `git log --oneline` 为准（手写节点列表会过期，不再维护）。
+设计与实现均已收口，实现票全部完成（以 `issues/` 的 `Status:` 行为准）。提交节点以 `git log --oneline` 为准（手写节点列表会过期，不再维护）。
 
 已完成（设计层）：
 - `GLOSSARY.md`：11 个规范术语，代码与文档统一用词
 - `docs/adr/`：定位、角色模型、范围、状态机、技术栈、不做清单、已确认的刻意偏离、发单 tab 形状演进、流转端点、送达确认码形状、取消与纠纷仲裁、文档口径收口；编号以目录为准
 - `.scratch/campus-errand/spec.md`：问题陈述、42 条用户故事、实现决策、测试决策、范围外清单
-- `.scratch/campus-errand/issues/01-09`：垂直切片票，一票一文件，`Blocked by:` 记依赖
+- `.scratch/campus-errand/issues/`：垂直切片票，一票一文件，`Blocked by:` 记依赖，票号以目录为准
 - `.gitignore`：忽略运行期 SQLite 文件
 
 已定案（不再是待决策项）：
@@ -26,7 +26,7 @@
 - 流程：六状态（正常路径五步 + 终止态「已取消」）+ 抢单 + 两阶段凭证；异常收敛为管理员人工仲裁
 
 已收口：
-- 01～09 全部完成，**没有未完成的前沿票**。票文件顶部 `Status: done` 且验收清单全部勾选。
+- 实现票全部完成，**没有未完成的前沿票**。票文件顶部 `Status: done` 且验收清单全部勾选。
 - 演示剧本与验收清单在 `docs/DEMO.md`；回归测试一条命令 `node --test`（等价 `npm test`）。
 - 新会话接手时先看 `docs/DEMO.md` 与 `README.md`，不要重新拷问需求。
 
@@ -52,7 +52,7 @@ GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30 -o ConnectTimeout=20" git push
 
 1. 打开工作区 `G:/workbuddy`（不是子目录），这样能读到 `AGENTS.md` 和 `.workbuddy/memory/`。
 2. 告诉新助手：「继续校园跑腿代取系统项目，先读 `G:/workbuddy/campus-errand-pickup/PROJECT_HANDOFF.md`」。
-3. **设计与实现均已收口，不要重新拷问需求**。先读 `GLOSSARY.md`、`docs/adr/`、`.scratch/campus-errand/spec.md` 与 `docs/DEMO.md`；`issues/` 里九张票全部 `Status: done`，没有待认领的前沿票。
+3. **设计与实现均已收口，不要重新拷问需求**。先读 `GLOSSARY.md`、`docs/adr/`、`.scratch/campus-errand/spec.md` 与 `docs/DEMO.md`；`issues/` 里全部票都是 `Status: done`，没有待认领的前沿票。
 4. 实现票用 `/implement`，完成后跑 `/code-review`；`/implement` 会提交到当前分支但**不会 push**，需要单独推送。
 
 ## 关联文档
