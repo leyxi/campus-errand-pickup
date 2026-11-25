@@ -14,6 +14,7 @@
 git clone git@github.com:leyxi/campus-errand-pickup.git
 cd campus-errand-pickup
 npm start              # 启动本地服务，默认 http://127.0.0.1:3000
+npm run demo           # 一键演示：自起内存服务跑完整条链路并打印留痕
 ```
 
 `npm start` 等价于 `node src/main.js`。数据写入 `data/errand.db`（运行期文件，已被 git 忽略）；首次启动会自动建表并预置三个校园用户与一个管理员。可用 `PORT` 改端口、用 `ERRAND_DB` 改数据库路径，例如 `PORT=8080 ERRAND_DB=:memory: npm start` 可在内存里跑一次干净的演示。
@@ -31,6 +32,8 @@ npm run check   # 术语 / 测试接缝 / ADR 编号 / 票状态的确定性检�
 `npm run check` 是零依赖脚本（`scripts/check.mjs`），CI 也会跑它；`node --test` 保持纯测试命令不变。测试全部通过真实 HTTP 请求打到临时 SQLite 实例，不依赖浏览器、不需要额外安装；测试脚手架见 `test/`，评审判断项见 `CODING_STANDARDS.md`。
 
 ## 如何演示
+
+想先看一遍结果，直接跑 `npm run demo`：它自起一个内存数据库的服务，按三个场景走完整条链路，逐行打印每步 HTTP 状态、送达确认码、站内消息与仲裁备注，结束自动关闭，不需要先 `npm start`，也不会写 `data/errand.db`；任一步不符预期会以非零码退出。
 
 完整的点击剧本、异常出口与验收清单见 [`docs/DEMO.md`](docs/DEMO.md)。核心链路是
 

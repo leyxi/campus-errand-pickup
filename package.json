@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node src/main.js",
+    "demo": "node scripts/demo.mjs",
     "check": "node scripts/check.mjs",
     "pretest": "npm run check",
     "test": "node --test"
