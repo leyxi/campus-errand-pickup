@@ -7,9 +7,9 @@ const dbPath = process.env.ERRAND_DB ?? join(process.cwd(), 'data', 'errand.db')
 mkdirSync(dirname(dbPath), { recursive: true });
 
 const db = openDatabase(dbPath);
-const publisherId = ensureDefaultUser(db);
+const defaultUserId = ensureDefaultUser(db);
 const port = Number(process.env.PORT ?? 3000);
 
-createAppServer({ db, publisherId }).listen(port, '127.0.0.1', () => {
+createAppServer({ db, defaultUserId }).listen(port, '127.0.0.1', () => {
   console.log(`校园跑腿代取系统已启动：http://127.0.0.1:${port}`);
 });

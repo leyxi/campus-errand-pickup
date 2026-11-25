@@ -7,7 +7,7 @@ const db = openDatabase(':memory:');
 const users = ensureSeedUsers(db);
 const [u1, u2, u3] = users.filter((user) => user.role === ROLES.CAMPUS_USER);
 const admin = users.find((user) => user.role === ROLES.ADMIN);
-const server = createAppServer({ db, publisherId: u1.id });
+const server = createAppServer({ db, defaultUserId: u1.id });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 

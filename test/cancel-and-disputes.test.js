@@ -24,7 +24,7 @@ before(async () => {
   [publisher, assignee, stranger] = users.filter((user) => user.role === ROLES.CAMPUS_USER);
   admin = users.find((user) => user.role === ROLES.ADMIN);
 
-  server = createAppServer({ db, publisherId: publisher.id });
+  server = createAppServer({ db, defaultUserId: publisher.id });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -251,6 +251,13 @@ test('管理员可禁用校园用户账号', async () => {
   const target = await createCampusUser('20261001');
   const response = await disable(admin.id, target);
   assert.equal(response.status, 200);
+});
+
+test('禁用账号后身份响应带 disabled 标记', async () => {
+  const target = await createCampusUser('20261004');
+  await disable(admin.id, target);
+  const users = await fetch(`${base}/api/users`).then((response) => response.json());
+  assert.equal(users.find((user) => user.id === target).disabled, 1);
 });
 
 test('被禁用的校园用户不能发布代取单', async () => {

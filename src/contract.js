@@ -62,6 +62,7 @@ const USER_ROW_TO_FIELD = Object.freeze({
   id: 'id',
   displayName: 'display_name',
   role: 'role',
+  disabled: 'disabled',
 });
 
 const MESSAGE_ROW_TO_FIELD = Object.freeze({

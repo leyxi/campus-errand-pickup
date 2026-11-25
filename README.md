@@ -48,4 +48,5 @@ npm run check   # 术语 / 测试接缝 / ADR 编号 / 票状态的确定性检�
 - 规格说明：`.scratch/campus-errand/spec.md`
 - 实现票：`.scratch/campus-errand/issues/`
 - 演示剧本：`docs/DEMO.md`
+- 答辩说明：`docs/PRESENTATION.md`
 - 项目交接：`PROJECT_HANDOFF.md`

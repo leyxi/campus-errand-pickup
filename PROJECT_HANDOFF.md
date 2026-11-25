@@ -14,7 +14,7 @@
 
 已完成（设计层）：
 - `GLOSSARY.md`：11 个规范术语，代码与文档统一用词
-- `docs/adr/`：定位、角色模型、范围、状态机、技术栈、不做清单、已确认的刻意偏离、发单 tab 形状演进、流转端点、送达确认码形状、取消与纠纷仲裁、文档口径收口；编号以目录为准
+- `docs/adr/`：定位、角色模型、范围、状态机、技术栈、不做清单、已确认的刻意偏离、发单 tab 形状演进、流转端点、送达确认码形状、取消与纠纷仲裁、文档口径收口、身份响应的禁用标记；编号以目录为准
 - `.scratch/campus-errand/spec.md`：问题陈述、42 条用户故事、实现决策、测试决策、范围外清单
 - `.scratch/campus-errand/issues/`：垂直切片票，一票一文件，`Blocked by:` 记依赖，票号以目录为准
 - `.gitignore`：忽略运行期 SQLite 文件
@@ -61,6 +61,8 @@ GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30 -o ConnectTimeout=20" git push
 - 架构决策：`campus-errand-pickup/docs/adr/`
 - 规格说明：`campus-errand-pickup/.scratch/campus-errand/spec.md`
 - 实现票：`campus-errand-pickup/.scratch/campus-errand/issues/`
+- 演示剧本：`campus-errand-pickup/docs/DEMO.md`
+- 答辩说明：`campus-errand-pickup/docs/PRESENTATION.md`
 - 工作区配置：`G:/workbuddy/AGENTS.md`、`G:/workbuddy/docs/agents/`
 - 历史决策日志：`G:/workbuddy/.workbuddy/memory/2026-11-24.md`
 - （另一个独立项目「数独」的票在 `G:/workbuddy/docs/TICKETS.md`，与本项目无关）

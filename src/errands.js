@@ -85,6 +85,12 @@ function notify(db, row, fromState, toState) {
   });
 }
 
+function settled(db, errandId, fromState, toState, project) {
+  const updated = findRow(db, errandId);
+  notify(db, updated, fromState, toState);
+  return { outcome: 'ok', detail: project(updated) };
+}
+
 export function createErrand({ db }, value, publisherId) {
   const now = new Date().toISOString();
   const result = db.prepare(INSERT_SQL).run(
@@ -129,9 +135,7 @@ export function claimErrand({ db }, errandId, userId) {
     return { outcome: 'taken' };
   }
 
-  const updated = findRow(db, errandId);
-  notify(db, updated, INITIAL_STATE, CLAIMED_STATE);
-  return { outcome: 'ok', detail: toErrandDetail(updated) };
+  return settled(db, errandId, INITIAL_STATE, CLAIMED_STATE, toErrandDetail);
 }
 
 export function advanceErrand({ db }, errandId, userId, toState) {
@@ -151,9 +155,7 @@ export function advanceErrand({ db }, errandId, userId, toState) {
   );
   if (result.changes === 0) return { outcome: 'stale' };
 
-  const updated = findRow(db, errandId);
-  notify(db, updated, row.status, toState);
-  return { outcome: 'ok', detail: toErrandDetail(updated) };
+  return settled(db, errandId, row.status, toState, toErrandDetail);
 }
 
 export function completeErrand({ db }, errandId, userId, code) {
@@ -173,9 +175,7 @@ export function completeErrand({ db }, errandId, userId, code) {
   );
   if (result.changes === 0) return { outcome: 'stale' };
 
-  const updated = findRow(db, errandId);
-  notify(db, updated, DELIVERED_STATE, COMPLETED_STATE);
-  return { outcome: 'ok', detail: toErrandDetail(updated) };
+  return settled(db, errandId, DELIVERED_STATE, COMPLETED_STATE, toErrandDetail);
 }
 
 export function cancelErrand({ db }, errandId, userId) {
@@ -193,9 +193,7 @@ export function cancelErrand({ db }, errandId, userId) {
     return { outcome: 'already-settled' };
   }
 
-  const updated = findRow(db, errandId);
-  notify(db, updated, INITIAL_STATE, CANCELLED_STATE);
-  return { outcome: 'ok', detail: toErrandDetail(updated) };
+  return settled(db, errandId, INITIAL_STATE, CANCELLED_STATE, toErrandDetail);
 }
 
 export function raiseDispute({ db }, errandId, userId) {
@@ -238,7 +236,5 @@ export function resolveDispute({ db }, errandId, outcome, note) {
   );
   if (result.changes === 0) return { outcome: 'stale' };
 
-  const updated = findRow(db, errandId);
-  notify(db, updated, row.status, outcome);
-  return { outcome: 'ok', detail: toDisputeSummary(updated) };
+  return settled(db, errandId, row.status, outcome, toDisputeSummary);
 }

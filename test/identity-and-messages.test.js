@@ -8,7 +8,7 @@ import { as, validPayload } from '../scripts/support.mjs';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
 
-const REQUIRED_USER_FIELDS = ['id', 'displayName', 'role'];
+const REQUIRED_USER_FIELDS = ['id', 'displayName', 'role', 'disabled'];
 const REQUIRED_MESSAGE_FIELDS = ['id', 'errandId', 'body', 'createdAt'];
 
 let tempDir;
@@ -28,7 +28,7 @@ before(async () => {
   [u1, u2, u3] = campusUsers;
   admin = users.find((user) => user.role === ROLES.ADMIN);
 
-  server = createAppServer({ db, publisherId: u1.id });
+  server = createAppServer({ db, defaultUserId: u1.id });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -77,7 +77,7 @@ test('预置身份包含 3 个校园用户与 1 个管理员', async () => {
   assert.equal(users.filter((user) => user.role === ROLES.ADMIN).length, 1);
 });
 
-test('身份响应包含编号、显示名与角色', async () => {
+test('身份响应包含编号、显示名、角色与禁用状态', async () => {
   for (const user of await getUsers()) {
     for (const field of REQUIRED_USER_FIELDS) {
       assert.equal(Object.hasOwn(user, field), true, `身份响应应含 ${field}`);

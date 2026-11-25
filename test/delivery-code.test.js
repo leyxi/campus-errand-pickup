@@ -22,7 +22,7 @@ before(async () => {
   const users = ensureSeedUsers(db).filter((user) => user.role === ROLES.CAMPUS_USER);
   [publisher, assignee, stranger] = users;
 
-  server = createAppServer({ db, publisherId: publisher.id });
+  server = createAppServer({ db, defaultUserId: publisher.id });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });

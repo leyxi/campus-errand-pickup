@@ -69,6 +69,18 @@ th { font-weight: 500; color: var(--muted); }
   font: inherit;
 }
 .identity-bar #identity-note { color: var(--muted); }
+.timeline {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.timeline summary { cursor: pointer; color: var(--accent); }
+.timeline ol { margin: 8px 0 2px; padding-left: 22px; color: var(--muted); }
+.timeline li { margin-bottom: 2px; }
+
 .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
 .tab {
   grid-column: auto;

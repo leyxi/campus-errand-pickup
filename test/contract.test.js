@@ -12,7 +12,7 @@ let tempDir;
 let dbFile;
 let db;
 let server;
-let publisherId;
+let defaultUserId;
 let base;
 
 const SENSITIVE_FIELDS = [
@@ -31,8 +31,8 @@ before(async () => {
   tempDir = await mkdtemp(join(tmpdir(), 'campus-errand-'));
   dbFile = join(tempDir, 'test.db');
   db = openDatabase(dbFile);
-  publisherId = ensureDefaultUser(db);
-  server = createAppServer({ db, publisherId });
+  defaultUserId = ensureDefaultUser(db);
+  server = createAppServer({ db, defaultUserId });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -98,7 +98,7 @@ test('待接单大厅响应不含取件信息与送达确认码', async () => {
 test('刷新后仍在：重新打开同一数据库文件仍查得到', async () => {
   const created = (await post(validPayload())).body;
   const secondDb = openDatabase(dbFile);
-  const secondServer = createAppServer({ db: secondDb, publisherId });
+  const secondServer = createAppServer({ db: secondDb, defaultUserId });
   await new Promise((resolve) => secondServer.listen(0, '127.0.0.1', resolve));
   try {
     const response = await fetch(

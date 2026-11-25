@@ -30,7 +30,7 @@ export async function startTestServer(prefix = 'campus-errand-') {
   const users = ensureSeedUsers(db);
   const campusUsers = users.filter((user) => user.role === ROLES.CAMPUS_USER);
   const admin = users.find((user) => user.role === ROLES.ADMIN);
-  const server = createAppServer({ db, publisherId: campusUsers[0].id });
+  const server = createAppServer({ db, defaultUserId: campusUsers[0].id });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 
   return {

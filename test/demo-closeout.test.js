@@ -99,7 +99,7 @@ before(async () => {
   [u1, u2, u3] = users.filter((user) => user.role === ROLES.CAMPUS_USER);
   admin = users.find((user) => user.role === ROLES.ADMIN);
 
-  server = createAppServer({ db, publisherId: u1.id });
+  server = createAppServer({ db, defaultUserId: u1.id });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
   demo = await runDemo();

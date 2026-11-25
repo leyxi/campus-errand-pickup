@@ -207,6 +207,45 @@ function renderMessages(rows) {
   });
 }
 
+function renderTimeline(rows) {
+  const target = document.getElementById('timeline-list');
+  target.replaceChildren();
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = '暂无留痕';
+    target.append(empty);
+    return;
+  }
+
+  const grouped = new Map();
+  for (const row of rows) {
+    const key = row.errandId ?? '无关联代取单';
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(row);
+  }
+
+  for (const [errandId, messages] of grouped) {
+    const details = document.createElement('details');
+    details.className = 'timeline';
+    const summary = document.createElement('summary');
+    summary.textContent = `代取单 #${errandId} · ${messages.length} 条留痕`;
+    details.append(summary);
+
+    const list = document.createElement('ol');
+    const chronological = [...messages].sort(
+      (a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || a.id - b.id,
+    );
+    for (const message of chronological) {
+      const item = document.createElement('li');
+      item.textContent = `${message.body}（${message.createdAt}）`;
+      list.append(item);
+    }
+    details.append(list);
+    target.append(details);
+  }
+}
+
 function renderDisputes(rows) {
   renderTable('dispute-list', rows, {
     columns: SUMMARY_FIELDS,
@@ -257,7 +296,9 @@ async function loadLists() {
 
 async function loadMessages() {
   const response = await apiFetch('/api/messages');
-  renderMessages(await response.json());
+  const rows = await response.json();
+  renderMessages(rows);
+  renderTimeline(rows);
 }
 
 async function loadDisputes() {
@@ -315,19 +356,23 @@ function resolveDispute(id, outcome, note) {
 function updateIdentityNote() {
   const id = Number(localStorage.getItem(USER_ID_KEY));
   const user = currentUsers.find((item) => item.id === id);
-  document.getElementById('identity-note').textContent = user
-    ? `当前：${user.displayName}（${user.role}）`
-    : '';
+  const label = user ? `当前：${user.displayName}（${user.role}）` : '';
+  const warning = user?.disabled ? ' · 该账号已禁用，发单与抢单会被拒绝' : '';
+  document.getElementById('identity-note').textContent = label + warning;
 }
 
 async function loadUsers() {
   const response = await apiFetch('/api/users');
   currentUsers = await response.json();
 
-  fillSelect('identity-switch', currentUsers, (user) => `${user.displayName}（${user.role}）`);
+  fillSelect(
+    'identity-switch',
+    currentUsers,
+    (user) => `${user.displayName}（${user.role}${user.disabled ? ' · 已禁用' : ''}）`,
+  );
   fillSelect(
     'disable-user-select',
-    currentUsers.filter((user) => user.role === ROLES.CAMPUS_USER),
+    currentUsers.filter((user) => user.role === ROLES.CAMPUS_USER && !user.disabled),
     (user) => user.displayName,
   );
 

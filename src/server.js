@@ -52,6 +52,46 @@ const DISPUTE_PATH = /^\/api\/errands\/(\d+)\/dispute$/;
 const RESOLVE_PATH = /^\/api\/disputes\/(\d+)\/resolve$/;
 const DISABLE_PATH = /^\/api\/users\/(\d+)\/disable$/;
 
+const NOT_FOUND = Object.freeze({ status: 404, error: 'Not found' });
+const STALE = Object.freeze({ status: 409, error: '状态已变化，请刷新后重试' });
+
+const OUTCOME_MESSAGES = Object.freeze({
+  claim: Object.freeze({
+    missing: NOT_FOUND,
+    own: { status: 403, error: '发单人不能抢自己的代取单' },
+    taken: { status: 409, error: '该代取单已被接单' },
+  }),
+  advance: Object.freeze({
+    missing: NOT_FOUND,
+    'not-assignee': { status: 403, error: '只有接单人可以推进状态' },
+    illegal: { status: 409, error: '非法状态流转' },
+    stale: STALE,
+  }),
+  complete: Object.freeze({
+    missing: NOT_FOUND,
+    'not-assignee': { status: 403, error: '只有接单人可以确认完成' },
+    'not-delivered': { status: 409, error: '只有已送达的代取单可以确认完成' },
+    'wrong-code': { status: 400, error: '送达确认码不正确，请重试' },
+    stale: STALE,
+  }),
+  dispute: Object.freeze({
+    missing: NOT_FOUND,
+    'not-party': { status: 403, error: '只有该代取单的发单人或接单人可以提请纠纷' },
+    'already-settled': { status: 409, error: '该代取单不在可提请纠纷的状态' },
+  }),
+  cancel: Object.freeze({
+    missing: NOT_FOUND,
+    'not-publisher': { status: 403, error: '只有发单人可以取消代取单' },
+    'already-settled': { status: 409, error: '接单之后不能自行取消，请提请管理员仲裁' },
+  }),
+  resolve: Object.freeze({
+    missing: NOT_FOUND,
+    'not-flagged': { status: 409, error: '该代取单尚未提请纠纷' },
+    'already-settled': { status: 409, error: '该代取单已收场，无需仲裁' },
+    stale: STALE,
+  }),
+});
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
@@ -63,6 +103,14 @@ function sendJson(res, status, data) {
 
 function sendErrors(res, status, errors) {
   sendJson(res, status, { errors });
+}
+
+function sendOutcome(res, result, endpoint) {
+  const entry = OUTCOME_MESSAGES[endpoint][result.outcome];
+  if (!entry) return false;
+  if (entry.status === 404) sendJson(res, 404, { error: 'Not found' });
+  else sendErrors(res, entry.status, [entry.error]);
+  return true;
 }
 
 async function sendStatic(res, filePath) {
@@ -94,9 +142,9 @@ async function parseBody(req, res) {
   }
 }
 
-function resolveUser(req, { db, publisherId }) {
+function resolveUser(req, { db, defaultUserId }) {
   const raw = req.headers[IDENTITY_HEADER];
-  if (raw === undefined) return findActiveUser(db, publisherId);
+  if (raw === undefined) return findActiveUser(db, defaultUserId);
   const id = Number(Array.isArray(raw) ? raw[0] : raw);
   if (!Number.isInteger(id) || id <= 0) return null;
   return findActiveUser(db, id);
@@ -175,16 +223,7 @@ export function createAppServer(context) {
         const { value, errors } = validateResolve(parsed.payload);
         if (errors.length) return sendErrors(res, 400, errors);
         const result = resolveDispute(context, Number(resolve[1]), value.outcome, value.note);
-        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
-        if (result.outcome === 'not-flagged') {
-          return sendErrors(res, 409, ['该代取单尚未提请纠纷']);
-        }
-        if (result.outcome === 'already-settled') {
-          return sendErrors(res, 409, ['该代取单已收场，无需仲裁']);
-        }
-        if (result.outcome === 'stale') {
-          return sendErrors(res, 409, ['状态已变化，请刷新后重试']);
-        }
+        if (sendOutcome(res, result, 'resolve')) return;
         return sendJson(res, 200, result.detail);
       }
 
@@ -212,11 +251,7 @@ export function createAppServer(context) {
         const user = requireCampusUser(req, res, context);
         if (!user) return;
         const result = claimErrand(context, Number(claim[1]), user.id);
-        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
-        if (result.outcome === 'own') {
-          return sendErrors(res, 403, ['发单人不能抢自己的代取单']);
-        }
-        if (result.outcome === 'taken') return sendErrors(res, 409, ['该代取单已被接单']);
+        if (sendOutcome(res, result, 'claim')) return;
         return sendJson(res, 200, result.detail);
       }
 
@@ -229,14 +264,7 @@ export function createAppServer(context) {
         const { value, errors } = validateAdvance(parsed.payload);
         if (errors.length) return sendErrors(res, 400, errors);
         const result = advanceErrand(context, Number(advance[1]), user.id, value.toState);
-        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
-        if (result.outcome === 'not-assignee') {
-          return sendErrors(res, 403, ['只有接单人可以推进状态']);
-        }
-        if (result.outcome === 'illegal') return sendErrors(res, 409, ['非法状态流转']);
-        if (result.outcome === 'stale') {
-          return sendErrors(res, 409, ['状态已变化，请刷新后重试']);
-        }
+        if (sendOutcome(res, result, 'advance')) return;
         return sendJson(res, 200, result.detail);
       }
 
@@ -249,19 +277,7 @@ export function createAppServer(context) {
         const { value, errors } = validateComplete(parsed.payload);
         if (errors.length) return sendErrors(res, 400, errors);
         const result = completeErrand(context, Number(complete[1]), user.id, value.code);
-        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
-        if (result.outcome === 'not-assignee') {
-          return sendErrors(res, 403, ['只有接单人可以确认完成']);
-        }
-        if (result.outcome === 'not-delivered') {
-          return sendErrors(res, 409, ['只有已送达的代取单可以确认完成']);
-        }
-        if (result.outcome === 'wrong-code') {
-          return sendErrors(res, 400, ['送达确认码不正确，请重试']);
-        }
-        if (result.outcome === 'stale') {
-          return sendErrors(res, 409, ['状态已变化，请刷新后重试']);
-        }
+        if (sendOutcome(res, result, 'complete')) return;
         return sendJson(res, 200, result.detail);
       }
 
@@ -270,13 +286,7 @@ export function createAppServer(context) {
         const user = requireCampusUser(req, res, context);
         if (!user) return;
         const result = raiseDispute(context, Number(dispute[1]), user.id);
-        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
-        if (result.outcome === 'not-party') {
-          return sendErrors(res, 403, ['只有该代取单的发单人或接单人可以提请纠纷']);
-        }
-        if (result.outcome === 'already-settled') {
-          return sendErrors(res, 409, ['该代取单不在可提请纠纷的状态']);
-        }
+        if (sendOutcome(res, result, 'dispute')) return;
         return sendJson(res, 200, result.detail);
       }
 
@@ -285,13 +295,7 @@ export function createAppServer(context) {
         const user = requireCampusUser(req, res, context);
         if (!user) return;
         const result = cancelErrand(context, Number(cancel[1]), user.id);
-        if (result.outcome === 'missing') return sendJson(res, 404, { error: 'Not found' });
-        if (result.outcome === 'not-publisher') {
-          return sendErrors(res, 403, ['只有发单人可以取消代取单']);
-        }
-        if (result.outcome === 'already-settled') {
-          return sendErrors(res, 409, ['接单之后不能自行取消，请提请管理员仲裁']);
-        }
+        if (sendOutcome(res, result, 'cancel')) return;
         return sendJson(res, 200, result.detail);
       }
 
