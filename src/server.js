@@ -106,8 +106,9 @@ function sendErrors(res, status, errors) {
 }
 
 function sendOutcome(res, result, endpoint) {
+  if (result.outcome === 'ok') return false;
   const entry = OUTCOME_MESSAGES[endpoint][result.outcome];
-  if (!entry) return false;
+  if (!entry) throw new Error(`未处理的 outcome：${endpoint}/${result.outcome}`);
   if (entry.status === 404) sendJson(res, 404, { error: 'Not found' });
   else sendErrors(res, entry.status, [entry.error]);
   return true;
