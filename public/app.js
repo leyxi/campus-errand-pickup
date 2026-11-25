@@ -228,6 +228,24 @@ function updateAdminViews() {
   document.getElementById('admin-users').hidden = !visible;
 }
 
+function setupTabs() {
+  const pairs = [
+    { button: 'tab-mine', panel: 'panel-mine' },
+    { button: 'tab-assigned', panel: 'panel-assigned' },
+  ];
+  for (const selected of pairs) {
+    document.getElementById(selected.button).addEventListener('click', () => {
+      for (const item of pairs) {
+        const active = item.button === selected.button;
+        const button = document.getElementById(item.button);
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-selected', String(active));
+        document.getElementById(item.panel).hidden = !active;
+      }
+    });
+  }
+}
+
 async function loadLists() {
   const [hall, mine, assigned] = await Promise.all([
     apiFetch(`/api/errands?view=${VIEWS.HALL}`).then((response) => response.json()),
@@ -409,5 +427,6 @@ document.getElementById('user-form').addEventListener('submit', async (event) =>
   }
 });
 
+setupTabs();
 await loadUsers();
 await refreshAll();

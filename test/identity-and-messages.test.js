@@ -158,9 +158,13 @@ test('管理员不能发布代取单', async () => {
   assert.equal(result.response.status, 403);
 });
 
-test('管理员身份不提供管理操作入口', async () => {
-  const response = await fetch(`${base}/api/admin`, as(admin.id));
-  assert.equal(response.status, 404);
+test('管理员不参与正常代取流程', async () => {
+  const created = (await postErrand(u1.id)).body;
+  const response = await fetch(
+    `${base}/api/errands/${created.id}/claim`,
+    as(admin.id, { method: 'POST' }),
+  );
+  assert.equal(response.status, 403);
 });
 
 test('无效身份请求返回 400', async () => {

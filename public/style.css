@@ -69,6 +69,19 @@ th { font-weight: 500; color: var(--muted); }
   font: inherit;
 }
 .identity-bar #identity-note { color: var(--muted); }
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.tab {
+  grid-column: auto;
+  width: auto;
+  padding: 6px 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 13px;
+}
+.tab.is-active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
 .row-action {
   padding: 4px 10px;
   border: 1px solid var(--border);

@@ -52,15 +52,19 @@
     </section>
 
     <section>
-      <h2>我的代取单 · 发单</h2>
-      <p class="hint">只有你能看到取件信息与送达确认码；交付时把送达确认码告知接单人，由其手动录入。待接单大厅与接单 tab 都不显示码值，接单 tab 仅提供录入框。待接单的代取单可自行取消，接单之后需管理员仲裁。</p>
-      <div id="mine-list"></div>
-    </section>
-
-    <section>
-      <h2>我的代取单 · 接单</h2>
-      <p class="hint">抢单成功后才会出现在这里；只有接单人能推进状态。</p>
-      <div id="assigned-list"></div>
+      <h2>我的代取单</h2>
+      <div class="tabs" role="tablist">
+        <button type="button" id="tab-mine" class="tab is-active" role="tab" aria-selected="true" aria-controls="panel-mine">发单</button>
+        <button type="button" id="tab-assigned" class="tab" role="tab" aria-selected="false" aria-controls="panel-assigned">接单</button>
+      </div>
+      <div id="panel-mine" role="tabpanel" aria-labelledby="tab-mine">
+        <p class="hint">只有你能看到取件信息与送达确认码；交付时把送达确认码告知接单人，由其手动录入。待接单大厅与接单 tab 都不显示码值，接单 tab 仅提供录入框。待接单的代取单可自行取消，接单之后需管理员仲裁。</p>
+        <div id="mine-list"></div>
+      </div>
+      <div id="panel-assigned" role="tabpanel" aria-labelledby="tab-assigned" hidden>
+        <p class="hint">抢单成功后才会出现在这里；只有接单人能推进状态。</p>
+        <div id="assigned-list"></div>
+      </div>
     </section>
 
     <section id="admin-disputes" hidden>
