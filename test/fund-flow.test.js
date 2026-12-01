@@ -111,6 +111,25 @@ test('纠纷置为已取消时退回冻结金额', async () => {
   assert.equal(after.frozen, before.frozen);
 });
 
+test('钱包流水通过接口逐笔可核对金额变化', async () => {
+  const created = await publish();
+  const errandId = created.body.id;
+  const payerBefore = (await call('/api/wallet/entries', u1.id)).body;
+  assert.ok(payerBefore.some((entry) => entry.errandId === errandId
+    && entry.kind === '冻结' && entry.amount === -3));
+
+  await finishClaimed(errandId);
+  const payerAfter = (await call('/api/wallet/entries', u1.id)).body;
+  const payeeAfter = (await call('/api/wallet/entries', u2.id)).body;
+  assert.ok(payerAfter.some((entry) => entry.errandId === errandId
+    && entry.kind === '划转' && entry.amount === -3));
+  assert.ok(payeeAfter.some((entry) => entry.errandId === errandId
+    && entry.kind === '划转' && entry.amount === 3));
+  for (const entry of payerAfter) {
+    assert.equal(Object.hasOwn(entry, 'passwordHash'), false);
+  }
+});
+
 test('纠纷强制完成同样把报酬划转给接单人', async () => {
   const payerBefore = await walletOf(u1.id);
   const payeeBefore = await walletOf(u2.id);

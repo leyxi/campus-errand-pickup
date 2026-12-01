@@ -37,7 +37,7 @@
 | 站内消息 | 按身份隔离的状态变化留痕，另有「按代取单回看」的折叠时间线 | `public/views/messages.js`、`src/messages.js` | 场景 A 第 10 步 |
 | 评价 | 已完成代取单双方各评一次，星级 1–5 与文字，区分「我发出 / 我收到」，只展示 | `public/views/reviews.js`、`src/reviews.js` | 场景 D 第 5–6 步 |
 | 新建账号 | 学号（6–12 位数字）、校园邮箱（`@campus.edu`）与至少 6 位登录口令的格式与重复校验 | `public/index.html`、`src/users.js` | `docs/DEMO.md`「其它异常出口」 |
-| 虚拟钱包 | 显示余额与冻结金额；提交充值申请并查看审批结果 | `public/views/wallet.js`、`src/wallet.js` | 场景 D 第 1、4 步 |
+| 虚拟钱包 | 显示余额、冻结金额与钱包流水；提交充值申请并查看审批结果 | `public/views/wallet.js`、`src/wallet.js` | 场景 D 第 1、4 步 |
 | 充值审批 | 仅管理员可见；批准或拒绝充值申请并留备注，批准才入账、每笔只能审批一次 | `public/views/approval.js`、`src/wallet.js` | 场景 D 第 2–3 步 |
 | 管理员 | 仅管理员可见；纠纷列表（只列已提请且未收场）、置为已取消 / 强制完成 + 必填备注、禁用账号 | `public/views/admin.js`、`src/server.js` | 场景 C 第 3–7 步 |
 

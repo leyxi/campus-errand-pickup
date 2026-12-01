@@ -92,6 +92,16 @@ const REVIEW_ROW_TO_FIELD = Object.freeze({
   createdAt: 'created_at',
 });
 
+const ENTRY_ROW_TO_FIELD = Object.freeze({
+  id: 'id',
+  amount: 'amount',
+  kind: 'kind',
+  errandId: 'errand_id',
+  balanceAfter: 'balance_after',
+  note: 'note',
+  createdAt: 'created_at',
+});
+
 export const SUMMARY_FIELDS = Object.freeze(Object.keys(ERRAND_ROW_TO_FIELD));
 export const DETAIL_FIELDS = Object.freeze(Object.keys(DETAIL_ROW_TO_FIELD));
 export const MINE_FIELDS = Object.freeze(Object.keys(MINE_ROW_TO_FIELD));
@@ -100,6 +110,7 @@ export const USER_FIELDS = Object.freeze(Object.keys(USER_ROW_TO_FIELD));
 export const MESSAGE_FIELDS = Object.freeze(Object.keys(MESSAGE_ROW_TO_FIELD));
 export const TOPUP_FIELDS = Object.freeze(Object.keys(TOPUP_ROW_TO_FIELD));
 export const REVIEW_FIELDS = Object.freeze(Object.keys(REVIEW_ROW_TO_FIELD));
+export const ENTRY_FIELDS = Object.freeze(Object.keys(ENTRY_ROW_TO_FIELD));
 
 function project(row, mapping) {
   const result = {};
@@ -115,6 +126,7 @@ export const toUserSummary = (row) => project(row, USER_ROW_TO_FIELD);
 export const toMessageSummary = (row) => project(row, MESSAGE_ROW_TO_FIELD);
 export const toTopupSummary = (row) => project(row, TOPUP_ROW_TO_FIELD);
 export const toReviewSummary = (row) => project(row, REVIEW_ROW_TO_FIELD);
+export const toEntrySummary = (row) => project(row, ENTRY_ROW_TO_FIELD);
 
 export const CREATE_USER_FIELDS = Object.freeze([
   'studentNo',

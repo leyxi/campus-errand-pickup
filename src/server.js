@@ -28,7 +28,7 @@ import {
   resolveDispute,
 } from './errands.js';
 import { listMessages } from './messages.js';
-import { getWallet, listMyTopups, requestTopup, reviewTopup } from './wallet.js';
+import { getWallet, listEntries, listMyTopups, requestTopup, reviewTopup } from './wallet.js';
 import { createReview, listReviewables, listReviewsForUser } from './reviews.js';
 import { createUser, disableUser, listUsers, userExists } from './users.js';
 
@@ -227,6 +227,12 @@ export function createAppServer(context) {
         if (!requireUser(req, res, context)) return;
         logout(context.db, tokenFromRequest(req));
         return sendJson(res, 200, { loggedOut: true });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/wallet/entries') {
+        const user = requireUser(req, res, context);
+        if (!user) return;
+        return sendJson(res, 200, listEntries(context.db, user.id));
       }
 
       if (req.method === 'GET' && url.pathname === '/api/wallet') {

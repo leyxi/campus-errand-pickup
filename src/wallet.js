@@ -1,4 +1,4 @@
-import { ROLES, toTopupSummary } from './contract.js';
+import { ROLES, toEntrySummary, toTopupSummary } from './contract.js';
 
 export function ensureWallets(db) {
   db.prepare(`
@@ -26,6 +26,14 @@ function addEntry(db, userId, amount, kind, errandId, note) {
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(userId, amount, kind, errandId ?? null, balance, note ?? '', new Date().toISOString());
   return balance;
+}
+
+export function listEntries(db, userId) {
+  const rows = db.prepare(`
+    SELECT * FROM wallet_entry WHERE user_id = ?
+     ORDER BY created_at DESC, id DESC
+  `).all(userId);
+  return rows.map(toEntrySummary);
 }
 
 export function requestTopup(db, userId, amount) {

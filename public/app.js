@@ -4,7 +4,7 @@ import { renderHall } from './views/hall.js';
 import { renderMine, setupTabs } from './views/mine.js';
 import { renderMessages } from './views/messages.js';
 import { renderDisputes } from './views/admin.js';
-import { renderWallet, renderMyTopups } from './views/wallet.js';
+import { renderWallet, renderMyTopups, renderEntries } from './views/wallet.js';
 import { renderApprovals } from './views/approval.js';
 import { renderPending, renderRecords } from './views/reviews.js';
 
@@ -124,13 +124,15 @@ async function loadReviews() {
 }
 
 async function loadWalletData() {
-  const [wallet, topups] = await Promise.all([
+  const [wallet, topups, entries] = await Promise.all([
     apiFetch('/api/wallet').then((response) => response.json()),
     apiFetch('/api/topups').then((response) => response.json()),
+    apiFetch('/api/wallet/entries').then((response) => response.json()),
   ]);
   renderWallet(wallet);
   document.getElementById('wallet-balance').textContent =
-    `余额 ¥${Number(wallet.balance).toFixed(2)}`;
+    `余额 ¥${Number(wallet.balance).toFixed(2)} · 冻结 ¥${Number(wallet.frozen).toFixed(2)}`;
+  renderEntries(entries);
   renderMyTopups(topups);
   if (isAdmin()) renderApprovals(topups, (id, outcome, note) => {
     postAction(`/api/topups/${id}/review`, { outcome, note }, '充值审批');
@@ -160,8 +162,13 @@ async function actOnErrand(path, body, label) {
       body: JSON.stringify(body),
     });
     const result = await response.json();
+    const moneyNote = {
+      '确认完成': '，报酬已划转给接单人',
+      '取消': '，冻结金额已退回',
+      '仲裁': '，冻结金额已按仲裁结果处理',
+    }[label] ?? '';
     status(response.ok
-      ? `${label}成功，当前状态：${result.status}`
+      ? `${label}成功，当前状态：${result.status}${moneyNote}`
       : `${label}失败：${(result.errors ?? []).join('；')}`);
     await refreshAll();
   } catch {
@@ -297,7 +304,7 @@ document.getElementById('publish-form').addEventListener('submit', async (event)
       status(`发布失败：${(result.errors ?? []).join('；')}`);
       return;
     }
-    status(`已发布代取单 #${result.id}，状态：${result.status}`);
+    status(`已发布代取单 #${result.id}，状态：${result.status}，已冻结报酬 ¥${Number(payload.reward).toFixed(2)}`);
     form.reset();
     await refreshAll();
   } catch {

@@ -18,6 +18,26 @@ export function renderWallet(wallet) {
   target.textContent = `钱包余额 ${Number(wallet.balance).toFixed(2)} 元 · 冻结金额 ${Number(wallet.frozen).toFixed(2)} 元`;
 }
 
+export function renderEntries(rows) {
+  renderTable('wallet-entry-list', rows, {
+    columns: ['createdAt', 'kind', 'amount', 'errandId', 'balanceAfter', 'note'],
+    labels: {
+      createdAt: '时间',
+      kind: '类型',
+      amount: '金额',
+      errandId: '代取单',
+      balanceAfter: '变化后余额',
+      note: '说明',
+    },
+    emptyText: '暂无钱包流水',
+    formatter: {
+      amount: (value) => `${Number(value) > 0 ? '+' : ''}${Number(value).toFixed(2)} 元`,
+      balanceAfter: (value) => `¥ ${Number(value).toFixed(2)}`,
+      errandId: (value) => (value === null || value === undefined ? '—' : `#${value}`),
+    },
+  });
+}
+
 export function renderMyTopups(rows) {
   renderTable('topup-list', rows, {
     columns: ['id', 'amount', 'status', 'note', 'createdAt'],
