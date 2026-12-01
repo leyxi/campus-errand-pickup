@@ -49,4 +49,7 @@ npm run check   # 术语 / 测试接缝 / ADR 编号 / 票状态的确定性检�
 - 实现票：`.scratch/campus-errand/issues/`
 - 演示剧本：`docs/DEMO.md`
 - 答辩说明：`docs/PRESENTATION.md`
+- 项目情况介绍：`docs/PROJECT_INTRO.md`
+- 讲稿与问答卡：`docs/DEFENSE_SCRIPT.md`
+- 交付自查：`docs/DELIVERY.md`
 - 项目交接：`PROJECT_HANDOFF.md`
