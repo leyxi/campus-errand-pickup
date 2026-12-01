@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROLES, VIEWS } from '../src/contract.js';
-import { as, validPayload } from '../scripts/support.mjs';
+import { as, bindTokens, validPayload } from '../scripts/support.mjs';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
 
@@ -96,6 +96,7 @@ before(async () => {
   tempDir = await mkdtemp(join(tmpdir(), 'campus-errand-demo-'));
   db = openDatabase(join(tempDir, 'test.db'));
   const users = ensureSeedUsers(db);
+  bindTokens(db, users);
   [u1, u2, u3] = users.filter((user) => user.role === ROLES.CAMPUS_USER);
   admin = users.find((user) => user.role === ROLES.ADMIN);
 

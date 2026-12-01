@@ -1,5 +1,7 @@
+import { hashPassword } from './auth.js';
 import { ROLES, toUserSummary } from './contract.js';
 import { listUserRows } from './db.js';
+import { ensureWallets } from './wallet.js';
 
 export function listUsers(db) {
   return listUserRows(db).map(toUserSummary);
@@ -22,15 +24,17 @@ export function userExists(db, value) {
 export function createUser(db, value) {
   const result = db.prepare(`
     INSERT INTO campus_user
-      (student_no, campus_email, display_name, role, disabled, created_at)
-    VALUES (?, ?, ?, ?, 0, ?)
+      (student_no, campus_email, display_name, password_hash, role, disabled, created_at)
+    VALUES (?, ?, ?, ?, ?, 0, ?)
   `).run(
     value.studentNo,
     value.campusEmail,
     value.displayName,
+    hashPassword(value.password),
     ROLES.CAMPUS_USER,
     new Date().toISOString(),
   );
+  ensureWallets(db);
   return findActiveUser(db, Number(result.lastInsertRowid));
 }
 

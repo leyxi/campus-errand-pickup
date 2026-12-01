@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROLES, VIEWS } from '../src/contract.js';
-import { as, validPayload } from '../scripts/support.mjs';
+import { as, bindTokens, validPayload } from '../scripts/support.mjs';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
 
@@ -21,7 +21,9 @@ let stranger;
 before(async () => {
   tempDir = await mkdtemp(join(tmpdir(), 'campus-errand-claim-'));
   db = openDatabase(join(tempDir, 'test.db'));
-  const users = ensureSeedUsers(db).filter((user) => user.role === ROLES.CAMPUS_USER);
+  const allUsers = ensureSeedUsers(db);
+  bindTokens(db, allUsers);
+  const users = allUsers.filter((user) => user.role === ROLES.CAMPUS_USER);
   [publisher, assignee, stranger] = users;
 
   server = createAppServer({ db, defaultUserId: publisher.id });

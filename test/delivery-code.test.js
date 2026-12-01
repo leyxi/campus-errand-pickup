@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROLES, VIEWS } from '../src/contract.js';
-import { as, validPayload } from '../scripts/support.mjs';
+import { as, bindTokens, validPayload } from '../scripts/support.mjs';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
 
@@ -19,7 +19,9 @@ let stranger;
 before(async () => {
   tempDir = await mkdtemp(join(tmpdir(), 'campus-errand-code-'));
   db = openDatabase(join(tempDir, 'test.db'));
-  const users = ensureSeedUsers(db).filter((user) => user.role === ROLES.CAMPUS_USER);
+  const allUsers = ensureSeedUsers(db);
+  bindTokens(db, allUsers);
+  const users = allUsers.filter((user) => user.role === ROLES.CAMPUS_USER);
   [publisher, assignee, stranger] = users;
 
   server = createAppServer({ db, defaultUserId: publisher.id });
@@ -220,7 +222,7 @@ test('发单 tab 显示已完成', async () => {
   assert.equal(row.status, '已完成');
 });
 
-test('完成不产生账务记录', async () => {
+test('完成响应不夹带钱包字段', async () => {
   const { id, code } = await freshDelivered();
   const result = await complete(id, code);
   assert.equal(typeof result.body.reward, 'number');

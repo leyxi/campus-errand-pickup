@@ -1,10 +1,11 @@
 import { ROLES, VIEWS } from '../src/contract.js';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
-import { as, validPayload } from './support.mjs';
+import { as, bindTokens, signIn, validPayload } from './support.mjs';
 
 const db = openDatabase(':memory:');
 const users = ensureSeedUsers(db);
+bindTokens(db, users);
 const [u1, u2, u3] = users.filter((user) => user.role === ROLES.CAMPUS_USER);
 const admin = users.find((user) => user.role === ROLES.ADMIN);
 const server = createAppServer({ db, defaultUserId: u1.id });
@@ -58,6 +59,11 @@ console.log(`服务 127.0.0.1:${server.address().port}，内存数据库，演�
 console.log('身份：U1 发单人 / U2 接单人 / U3 抢单失败方 / 管理员');
 
 try {
+  const signedIn = await signIn(base, 'u1@campus.edu');
+  check('U1 用口令登录并取得令牌', signedIn.response.status === 200, `HTTP ${signedIn.response.status}`);
+  const u1Baseline = (await call('/api/wallet', u1.id)).data.balance;
+  const u2Baseline = (await call('/api/wallet', u2.id)).data.balance;
+
   console.log('\n场景 A · 完整闭环');
   const main = report('U1 发布代取单', await publish(u1.id), 201);
   const mainId = main.data.id;
@@ -98,6 +104,9 @@ try {
   check('输错后状态仍为已送达', stillDelivered.data.find((row) => row.id === mainId)?.status === '已送达');
   const done = report('U2 输入正确送达确认码完成', await complete(mainId, deliveryCode), 200);
   check('最终状态为已完成', done.data.status === '已完成', `状态 ${done.data.status}`);
+  const u2Wallet = report('U2 查看钱包余额', await call('/api/wallet', u2.id), 200);
+  check('完成后报酬划入接单人钱包', u2Wallet.data.balance === u2Baseline + 3,
+    `余额 ${u2Wallet.data.balance} 元`);
 
   const messages = report('查看 U1 站内消息', await getMessages(), 200);
   const mainMessages = messages.data.filter((message) => message.errandId === mainId);
@@ -151,11 +160,27 @@ try {
   report('管理员禁用 U3', await call(`/api/users/${u3.id}/disable`, admin.id, {
     method: 'POST',
   }), 200);
-  const disabledPublish = report('U3 发单（应失败）', await publish(u3.id), 400);
+  const disabledPublish = report('U3 发单（令牌失效）', await publish(u3.id), 401);
   console.log(`         ${disabledPublish.data.errors.join('；')}`);
-  report('U3 抢单（应失败）', await claim(mainId, u3.id), 400);
+  report('U3 抢单（令牌失效）', await claim(mainId, u3.id), 401);
 
-  console.log('\n演示完成：三个场景全部跑通，数据只存在于内存，data/errand.db 未被改动。');
+  console.log('\n场景 D · 充值申请与互评');
+  const topup = report('U1 提交充值申请', await call('/api/topups', u1.id, {
+    method: 'POST', body: { amount: 20 },
+  }), 201);
+  report('管理员批准充值', await call(`/api/topups/${topup.data.id}/review`, admin.id, {
+    method: 'POST', body: { outcome: '已批准', note: '演示审批通过' },
+  }), 200);
+  const u1Wallet = report('U1 查看钱包余额', await call('/api/wallet', u1.id), 200);
+  check('充值批准后余额增加', u1Wallet.data.balance > u1Baseline,
+    `余额 ${u1Wallet.data.balance} 元`);
+  report('U1 评价已完成的代取单', await call(`/api/errands/${mainId}/reviews`, u1.id, {
+    method: 'POST', body: { stars: 5, comment: '交付顺利' },
+  }), 201);
+  const reviews = report('U1 查看评价记录', await call('/api/reviews', u1.id), 200);
+  check('评价记录包含该代取单', reviews.data.records.some((row) => row.errandId === mainId));
+
+  console.log('\n演示完成：四个场景全部跑通，数据只存在于内存，data/errand.db 未被改动。');
 } catch (error) {
   failed = true;
   console.error(`  演示中断：${error.message}`);

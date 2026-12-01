@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { VIEWS } from '../src/contract.js';
-import { validPayload } from '../scripts/support.mjs';
-import { ensureDefaultUser, openDatabase } from '../src/db.js';
+import { as, bindTokens, validPayload } from '../scripts/support.mjs';
+import { ensureDefaultUser, ensureSeedUsers, openDatabase } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
 
 let tempDir;
@@ -32,6 +32,7 @@ before(async () => {
   dbFile = join(tempDir, 'test.db');
   db = openDatabase(dbFile);
   defaultUserId = ensureDefaultUser(db);
+  bindTokens(db, ensureSeedUsers(db));
   server = createAppServer({ db, defaultUserId });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -44,16 +45,16 @@ after(async () => {
 });
 
 async function post(payload) {
-  const response = await fetch(`${base}/api/errands`, {
+  const response = await fetch(`${base}/api/errands`, as(defaultUserId, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
-  });
+  }));
   return { response, body: await response.json() };
 }
 
 async function getList(view) {
-  const response = await fetch(`${base}/api/errands?view=${view}`);
+  const response = await fetch(`${base}/api/errands?view=${view}`, as(defaultUserId));
   assert.equal(response.status, 200);
   return response.json();
 }
@@ -103,6 +104,7 @@ test('刷新后仍在：重新打开同一数据库文件仍查得到', async ()
   try {
     const response = await fetch(
       `http://127.0.0.1:${secondServer.address().port}/api/errands?view=${VIEWS.HALL}`,
+      as(defaultUserId),
     );
     const rows = await response.json();
     assert.ok(rows.some((row) => row.id === created.id));
@@ -144,11 +146,11 @@ test('报酬必须是非负有限数字', async () => {
 });
 
 test('非法 JSON 请求体返回 400', async () => {
-  const response = await fetch(`${base}/api/errands`, {
+  const response = await fetch(`${base}/api/errands`, as(defaultUserId, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: '{not-json',
-  });
+  }));
   assert.equal(response.status, 400);
   assert.ok((await response.json()).errors.length > 0);
 });

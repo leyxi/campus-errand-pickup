@@ -9,25 +9,38 @@
 <body>
   <header>
     <h1>校园跑腿代取系统</h1>
-    <p>课程设计原型 · 演示用身份切换，无需登录</p>
+    <p>课程设计原型 · 账号密码登录后使用</p>
     <div class="identity-bar">
-      <label for="identity-switch">当前身份</label>
-      <select id="identity-switch"></select>
-      <span id="identity-note"></span>
+      <span id="identity-note">尚未登录</span>
+      <span id="wallet-balance"></span>
       <button id="refresh-button" type="button">刷新</button>
+      <button id="logout-button" type="button">退出登录</button>
     </div>
   </header>
 
   <p id="status-message" role="status" aria-live="polite"></p>
 
-  <div class="layout">
+  <section class="login-view" id="login-view">
+    <h2>登录</h2>
+    <p class="hint">预置校园用户与管理员可用演示口令登录；新建账号后使用自己的口令。</p>
+    <form id="login-form">
+      <label>校园邮箱<input name="campusEmail" type="email" required placeholder="例如：u1@campus.edu"></label>
+      <label>登录口令<input name="password" type="password" required placeholder="至少 6 个字符"></label>
+      <button type="submit">登录</button>
+    </form>
+  </section>
+
+  <div class="layout" id="app-layout" hidden>
     <nav class="sidebar" aria-label="功能导航">
       <p class="nav-title">功能界面</p>
       <button type="button" class="nav-item is-active" data-view="hall" aria-current="page">待接单大厅</button>
       <button type="button" class="nav-item" data-view="publish" aria-current="false">发布代取单</button>
       <button type="button" class="nav-item" data-view="mine" aria-current="false">我的代取单</button>
       <button type="button" class="nav-item" data-view="messages" aria-current="false">站内消息</button>
+      <button type="button" class="nav-item" data-view="reviews" aria-current="false">评价</button>
       <button type="button" class="nav-item" data-view="account" aria-current="false">新建账号</button>
+      <button type="button" class="nav-item" data-view="wallet" aria-current="false">虚拟钱包</button>
+      <button type="button" class="nav-item" data-view="approval" aria-current="false" id="nav-approval" hidden>充值审批</button>
       <button type="button" class="nav-item" data-view="admin" aria-current="false" id="nav-admin" hidden>管理员</button>
       <p class="nav-hint">点按钮切换界面；手动刷新后仍停留在当前界面。</p>
     </nav>
@@ -41,7 +54,7 @@
 
       <section class="view" id="view-publish" hidden>
         <h2>发布代取单</h2>
-        <p class="hint">仅限校内快递，一单一件；贵重、生鲜、易碎、违禁物品不在范围内。报酬只是展示数字，不发生真实支付。</p>
+        <p class="hint">仅限校内快递，一单一件；贵重、生鲜、易碎、违禁物品不在范围内。发布时从虚拟钱包冻结报酬，完成后划转给接单人。</p>
         <form id="publish-form">
           <label>校内取件点<input name="pickupPoint" required placeholder="例如：校内快递驿站 A"></label>
           <label>校内交付点<input name="deliveryPoint" required placeholder="例如：3 号宿舍楼下"></label>
@@ -80,10 +93,11 @@
 
       <section class="view" id="view-account" hidden>
         <h2>新建账号</h2>
-        <p class="hint">学号为 6-12 位数字，校园邮箱须以 @campus.edu 结尾；不设置密码。</p>
+        <p class="hint">学号为 6-12 位数字，校园邮箱须以 @campus.edu 结尾；登录口令至少 6 个字符。</p>
         <form id="user-form">
           <label>学号<input name="studentNo" required inputmode="numeric" placeholder="例如：20260101"></label>
           <label>校园邮箱<input name="campusEmail" required type="email" placeholder="例如：new@campus.edu"></label>
+          <label>登录口令<input name="password" type="password" required minlength="6" placeholder="至少 6 个字符"></label>
           <button type="submit">新建校园用户</button>
         </form>
       </section>
@@ -100,6 +114,34 @@
           <select id="disable-user-select"></select>
           <button id="disable-user-button" type="button">禁用校园用户</button>
         </div>
+      </section>
+
+      <section class="view" id="view-wallet" hidden>
+        <h2>虚拟钱包</h2>
+        <p class="hint" id="wallet-summary"></p>
+        <p class="hint">充值申请由管理员审批后入账；冻结金额在代取单收场后结算或退回。不涉及真实支付。</p>
+        <h3>提交充值申请</h3>
+        <form id="topup-form">
+          <label>金额（元）<input name="amount" type="number" min="0.01" max="100000" step="0.01" required placeholder="例如：50"></label>
+          <button type="submit">提交申请</button>
+        </form>
+        <h3>我的充值申请</h3>
+        <div id="topup-list"></div>
+      </section>
+
+      <section class="view" id="view-approval" hidden>
+        <h2>充值审批</h2>
+        <p class="hint">只有管理员可审批；批准即入账并留下钱包流水，拒绝不入账。每笔申请只能审批一次。</p>
+        <div id="approval-list"></div>
+      </section>
+
+      <section class="view" id="view-reviews" hidden>
+        <h2>评价</h2>
+        <p class="hint">已完成的代取单，双方各可评价对方一次；星级与文字只用于展示，不改变接单资格。</p>
+        <h3>待我评价</h3>
+        <div id="review-pending-list"></div>
+        <h3>评价记录</h3>
+        <div id="review-record-list"></div>
       </section>
     </main>
   </div>

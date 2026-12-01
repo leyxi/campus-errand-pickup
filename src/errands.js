@@ -17,12 +17,13 @@ import {
   INITIAL_STATE,
 } from './domain/states.js';
 import { notifyStatusChange } from './messages.js';
+import { freezeReward, getWallet, releaseFrozen, settleReward } from './wallet.js';
 
 const INSERT_SQL = `
   INSERT INTO errand_order
     (publisher_id, status, pickup_point, delivery_point, pickup_code, shelf_no,
-     recipient_name, reward, delivery_code, category, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '快递', ?, ?)
+     recipient_name, reward, frozen_amount, settled, delivery_code, category, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, '快递', ?, ?)
 `;
 
 const CLAIM_SQL = `
@@ -75,6 +76,18 @@ function findRow(db, id) {
   return db.prepare('SELECT * FROM errand_order WHERE id = ?').get(id);
 }
 
+function tx(db, action) {
+  db.exec('BEGIN');
+  try {
+    const result = action();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 function notify(db, row, fromState, toState) {
   notifyStatusChange(db, {
     publisherId: row.publisher_id,
@@ -92,23 +105,31 @@ function settled(db, errandId, fromState, toState, project) {
 }
 
 export function createErrand({ db }, value, publisherId) {
-  const now = new Date().toISOString();
-  const result = db.prepare(INSERT_SQL).run(
-    publisherId,
-    INITIAL_STATE,
-    value.pickupPoint,
-    value.deliveryPoint,
-    value.pickupCode,
-    value.shelfNo,
-    value.recipientName,
-    value.reward,
-    generateDeliveryCode(),
-    now,
-    now,
-  );
-  const row = findRow(db, Number(result.lastInsertRowid));
-  notify(db, row, null, INITIAL_STATE);
-  return toSummary(row);
+  return tx(db, () => {
+    const wallet = getWallet(db, publisherId);
+    if (!wallet || wallet.balance < value.reward) return { outcome: 'insufficient-balance' };
+
+    const now = new Date().toISOString();
+    const result = db.prepare(INSERT_SQL).run(
+      publisherId,
+      INITIAL_STATE,
+      value.pickupPoint,
+      value.deliveryPoint,
+      value.pickupCode,
+      value.shelfNo,
+      value.recipientName,
+      value.reward,
+      value.reward,
+      generateDeliveryCode(),
+      now,
+      now,
+    );
+    const errandId = Number(result.lastInsertRowid);
+    freezeReward(db, publisherId, value.reward, errandId);
+    const row = findRow(db, errandId);
+    notify(db, row, null, INITIAL_STATE);
+    return toSummary(row);
+  });
 }
 
 export function listErrands({ db }, view, userId) {
@@ -159,41 +180,54 @@ export function advanceErrand({ db }, errandId, userId, toState) {
 }
 
 export function completeErrand({ db }, errandId, userId, code) {
-  const row = findRow(db, errandId);
-  if (!row) return { outcome: 'missing' };
-  if (row.assignee_id !== userId) return { outcome: 'not-assignee' };
-  if (row.status !== DELIVERED_STATE) return { outcome: 'not-delivered' };
-  if (row.delivery_code !== code) return { outcome: 'wrong-code' };
+  return tx(db, () => {
+    const row = findRow(db, errandId);
+    if (!row) return { outcome: 'missing' };
+    if (row.assignee_id !== userId) return { outcome: 'not-assignee' };
+    if (row.status !== DELIVERED_STATE) return { outcome: 'not-delivered' };
+    if (row.delivery_code !== code) return { outcome: 'wrong-code' };
 
-  const result = db.prepare(COMPLETE_SQL).run(
-    COMPLETED_STATE,
-    new Date().toISOString(),
-    errandId,
-    DELIVERED_STATE,
-    userId,
-    code,
-  );
-  if (result.changes === 0) return { outcome: 'stale' };
+    const result = db.prepare(COMPLETE_SQL).run(
+      COMPLETED_STATE,
+      new Date().toISOString(),
+      errandId,
+      DELIVERED_STATE,
+      userId,
+      code,
+    );
+    if (result.changes === 0) return { outcome: 'stale' };
+    if (row.frozen_amount > 0) {
+      settleReward(db, row.publisher_id, row.assignee_id, row.frozen_amount, errandId);
+      db.prepare('UPDATE errand_order SET frozen_amount = 0, settled = 1 WHERE id = ?')
+        .run(errandId);
+    }
 
-  return settled(db, errandId, DELIVERED_STATE, COMPLETED_STATE, toErrandDetail);
+    return settled(db, errandId, DELIVERED_STATE, COMPLETED_STATE, toErrandDetail);
+  });
 }
 
 export function cancelErrand({ db }, errandId, userId) {
-  const result = db.prepare(CANCEL_SQL).run(
-    CANCELLED_STATE,
-    new Date().toISOString(),
-    errandId,
-    INITIAL_STATE,
-    userId,
-  );
-  if (result.changes === 0) {
+  return tx(db, () => {
     const row = findRow(db, errandId);
-    if (!row) return { outcome: 'missing' };
-    if (row.publisher_id !== userId) return { outcome: 'not-publisher' };
-    return { outcome: 'already-settled' };
-  }
+    const result = db.prepare(CANCEL_SQL).run(
+      CANCELLED_STATE,
+      new Date().toISOString(),
+      errandId,
+      INITIAL_STATE,
+      userId,
+    );
+    if (result.changes === 0) {
+      if (!row) return { outcome: 'missing' };
+      if (row.publisher_id !== userId) return { outcome: 'not-publisher' };
+      return { outcome: 'already-settled' };
+    }
+    if (row.frozen_amount > 0) {
+      releaseFrozen(db, row.publisher_id, row.frozen_amount, errandId);
+      db.prepare('UPDATE errand_order SET frozen_amount = 0 WHERE id = ?').run(errandId);
+    }
 
-  return settled(db, errandId, INITIAL_STATE, CANCELLED_STATE, toErrandDetail);
+    return settled(db, errandId, INITIAL_STATE, CANCELLED_STATE, toErrandDetail);
+  });
 }
 
 export function raiseDispute({ db }, errandId, userId) {
@@ -222,19 +256,30 @@ export function listDisputes({ db }) {
 }
 
 export function resolveDispute({ db }, errandId, outcome, note) {
-  const row = findRow(db, errandId);
-  if (!row) return { outcome: 'missing' };
-  if (row.dispute_flag !== 1) return { outcome: 'not-flagged' };
-  if (!DISPUTE_STATES.includes(row.status)) return { outcome: 'already-settled' };
+  return tx(db, () => {
+    const row = findRow(db, errandId);
+    if (!row) return { outcome: 'missing' };
+    if (row.dispute_flag !== 1) return { outcome: 'not-flagged' };
+    if (!DISPUTE_STATES.includes(row.status)) return { outcome: 'already-settled' };
 
-  const result = db.prepare(RESOLVE_SQL).run(
-    outcome,
-    note,
-    new Date().toISOString(),
-    errandId,
-    ...DISPUTE_STATES,
-  );
-  if (result.changes === 0) return { outcome: 'stale' };
+    const result = db.prepare(RESOLVE_SQL).run(
+      outcome,
+      note,
+      new Date().toISOString(),
+      errandId,
+      ...DISPUTE_STATES,
+    );
+    if (result.changes === 0) return { outcome: 'stale' };
+    if (row.frozen_amount > 0) {
+      if (outcome === '已取消') {
+        releaseFrozen(db, row.publisher_id, row.frozen_amount, errandId);
+      } else {
+        settleReward(db, row.publisher_id, row.assignee_id, row.frozen_amount, errandId);
+      }
+      db.prepare('UPDATE errand_order SET frozen_amount = 0, settled = 1 WHERE id = ?')
+        .run(errandId);
+    }
 
-  return settled(db, errandId, row.status, outcome, toDisputeSummary);
+    return settled(db, errandId, row.status, outcome, toDisputeSummary);
+  });
 }

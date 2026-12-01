@@ -30,6 +30,7 @@ export const VIEWS = Object.freeze({
 });
 
 export const RESOLVE_OUTCOMES = Object.freeze(['已取消', '已完成']);
+export const TOPUP_REVIEW_OUTCOMES = Object.freeze(['已批准', '已拒绝']);
 
 const ERRAND_ROW_TO_FIELD = Object.freeze({
   id: 'id',
@@ -72,12 +73,33 @@ const MESSAGE_ROW_TO_FIELD = Object.freeze({
   createdAt: 'created_at',
 });
 
+const TOPUP_ROW_TO_FIELD = Object.freeze({
+  id: 'id',
+  userId: 'user_id',
+  amount: 'amount',
+  status: 'status',
+  note: 'review_note',
+  createdAt: 'created_at',
+});
+
+const REVIEW_ROW_TO_FIELD = Object.freeze({
+  id: 'id',
+  errandId: 'errand_id',
+  reviewerId: 'reviewer_id',
+  revieweeId: 'reviewee_id',
+  stars: 'stars',
+  comment: 'comment',
+  createdAt: 'created_at',
+});
+
 export const SUMMARY_FIELDS = Object.freeze(Object.keys(ERRAND_ROW_TO_FIELD));
 export const DETAIL_FIELDS = Object.freeze(Object.keys(DETAIL_ROW_TO_FIELD));
 export const MINE_FIELDS = Object.freeze(Object.keys(MINE_ROW_TO_FIELD));
 export const DISPUTE_FIELDS = Object.freeze(Object.keys(DISPUTE_ROW_TO_FIELD));
 export const USER_FIELDS = Object.freeze(Object.keys(USER_ROW_TO_FIELD));
 export const MESSAGE_FIELDS = Object.freeze(Object.keys(MESSAGE_ROW_TO_FIELD));
+export const TOPUP_FIELDS = Object.freeze(Object.keys(TOPUP_ROW_TO_FIELD));
+export const REVIEW_FIELDS = Object.freeze(Object.keys(REVIEW_ROW_TO_FIELD));
 
 function project(row, mapping) {
   const result = {};
@@ -91,12 +113,17 @@ export const toMineDetail = (row) => project(row, MINE_ROW_TO_FIELD);
 export const toDisputeSummary = (row) => project(row, DISPUTE_ROW_TO_FIELD);
 export const toUserSummary = (row) => project(row, USER_ROW_TO_FIELD);
 export const toMessageSummary = (row) => project(row, MESSAGE_ROW_TO_FIELD);
+export const toTopupSummary = (row) => project(row, TOPUP_ROW_TO_FIELD);
+export const toReviewSummary = (row) => project(row, REVIEW_ROW_TO_FIELD);
 
 export const CREATE_USER_FIELDS = Object.freeze([
   'studentNo',
   'campusEmail',
   'displayName',
+  'password',
 ]);
+
+export const LOGIN_FIELDS = Object.freeze(['campusEmail', 'password']);
 
 export const ADVANCE_FIELDS = Object.freeze(['toState']);
 export const COMPLETE_FIELDS = Object.freeze(['code']);
@@ -180,8 +207,30 @@ export function validateCreateUser(payload) {
   } else {
     value.displayName = displayName.trim();
   }
+  if (typeof payload.password !== 'string' || payload.password.length < 6) {
+    errors.push('password 至少需要 6 个字符');
+  } else {
+    value.password = payload.password;
+  }
 
   return { value: errors.length ? null : value, errors };
+}
+
+export function validateLogin(payload) {
+  const errors = [];
+  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
+  rejectUnknownFields(payload, LOGIN_FIELDS, errors);
+  const { campusEmail, password } = payload;
+  if (typeof campusEmail !== 'string' || campusEmail.trim() === '') {
+    errors.push('campusEmail 必须是非空字符串');
+  }
+  if (typeof password !== 'string' || password === '') {
+    errors.push('password 必须是非空字符串');
+  }
+  return {
+    value: errors.length ? null : { campusEmail: campusEmail.trim(), password },
+    errors,
+  };
 }
 
 export function validateResolve(payload) {
@@ -202,3 +251,47 @@ export function validateResolve(payload) {
 
 export const validateAdvance = (payload) => validateSingle(payload, 'toState', ADVANCE_FIELDS);
 export const validateComplete = (payload) => validateSingle(payload, 'code', COMPLETE_FIELDS);
+
+export const TOPUP_REQUEST_FIELDS = Object.freeze(['amount']);
+export const TOPUP_REVIEW_FIELDS = Object.freeze(['outcome', 'note']);
+
+export function validateTopup(payload) {
+  const errors = [];
+  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
+  rejectUnknownFields(payload, TOPUP_REQUEST_FIELDS, errors);
+  const { amount } = payload;
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 100000) {
+    errors.push('amount 必须是大于 0 且不超过 100000 的数字');
+  }
+  return { value: errors.length ? null : { amount }, errors };
+}
+
+export function validateTopupReview(payload) {
+  const errors = [];
+  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
+  rejectUnknownFields(payload, TOPUP_REVIEW_FIELDS, errors);
+  const { outcome, note } = payload;
+  if (!TOPUP_REVIEW_OUTCOMES.includes(outcome)) {
+    errors.push(`outcome 必须是 ${TOPUP_REVIEW_OUTCOMES.join(' 或 ')}`);
+  }
+  if (typeof note !== 'string' || note.trim() === '') {
+    errors.push('note 必须是非空字符串');
+  }
+  return { value: errors.length ? null : { outcome, note: note.trim() }, errors };
+}
+
+export const REVIEW_SUBMIT_FIELDS = Object.freeze(['stars', 'comment']);
+
+export function validateReview(payload) {
+  const errors = [];
+  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
+  rejectUnknownFields(payload, REVIEW_SUBMIT_FIELDS, errors);
+  const { stars, comment } = payload;
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
+    errors.push('stars 必须是 1 到 5 的整数');
+  }
+  if (typeof comment !== 'string' || comment.trim() === '') {
+    errors.push('comment 必须是非空字符串');
+  }
+  return { value: errors.length ? null : { stars, comment: comment.trim() }, errors };
+}

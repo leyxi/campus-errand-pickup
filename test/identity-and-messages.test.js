@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { IDENTITY_HEADER, ROLES, VIEWS } from '../src/contract.js';
-import { as, validPayload } from '../scripts/support.mjs';
+import { ROLES, VIEWS } from '../src/contract.js';
+import { as, bindTokens, validPayload } from '../scripts/support.mjs';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
 
@@ -24,6 +24,7 @@ before(async () => {
   tempDir = await mkdtemp(join(tmpdir(), 'campus-errand-id-'));
   db = openDatabase(join(tempDir, 'test.db'));
   const users = ensureSeedUsers(db);
+  bindTokens(db, users);
   const campusUsers = users.filter((user) => user.role === ROLES.CAMPUS_USER);
   [u1, u2, u3] = campusUsers;
   admin = users.find((user) => user.role === ROLES.ADMIN);
@@ -57,8 +58,8 @@ async function postUser(payload) {
   return { response, body: await response.json() };
 }
 
-async function getUsers() {
-  return fetch(`${base}/api/users`).then((response) => response.json());
+async function getUsers(userId = u1.id) {
+  return fetch(`${base}/api/users`, as(userId)).then((response) => response.json());
 }
 
 async function getList(userId, view) {
@@ -111,45 +112,45 @@ test('待接单大厅对所有身份可见', async () => {
 });
 
 test('非法学号返回明确提示', async () => {
-  const result = await postUser({ studentNo: 'abc', campusEmail: 'bad1@campus.edu' });
+  const result = await postUser({ studentNo: 'abc', campusEmail: 'bad1@campus.edu', password: 'campus123' });
   assert.equal(result.response.status, 400);
   assert.ok(result.body.errors.some((error) => error.includes('studentNo')));
 });
 
 test('非法校园邮箱返回明确提示', async () => {
-  const result = await postUser({ studentNo: '20269999', campusEmail: 'x@gmail.com' });
+  const result = await postUser({ studentNo: '20269999', campusEmail: 'x@gmail.com', password: 'campus123' });
   assert.equal(result.response.status, 400);
   assert.ok(result.body.errors.some((error) => error.includes('campusEmail')));
 });
 
 test('格式校验失败不落库', async () => {
   const before = (await getUsers()).length;
-  await postUser({ studentNo: 'nope', campusEmail: 'bad2@campus.edu' });
+  await postUser({ studentNo: 'nope', campusEmail: 'bad2@campus.edu', password: 'campus123' });
   assert.equal((await getUsers()).length, before);
 });
 
-test('只填学号与校园邮箱即可创建账号', async () => {
-  const result = await postUser({ studentNo: '20268888', campusEmail: 'new@campus.edu' });
+test('填写学号、校园邮箱与登录口令即可创建账号', async () => {
+  const result = await postUser({ studentNo: '20268888', campusEmail: 'new@campus.edu', password: 'campus123' });
   assert.equal(result.response.status, 201);
   assert.ok((await getUsers()).some((user) => user.id === result.body.id));
 });
 
 test('新建账号默认成为校园用户', async () => {
-  const result = await postUser({ studentNo: '20268889', campusEmail: 'new2@campus.edu' });
+  const result = await postUser({ studentNo: '20268889', campusEmail: 'new2@campus.edu', password: 'campus123' });
   assert.equal(result.body.role, ROLES.CAMPUS_USER);
   assert.ok(result.body.displayName.length > 0);
 });
 
 test('重复学号被拒绝', async () => {
-  assert.equal((await postUser({ studentNo: '20267777', campusEmail: 'dup-a@campus.edu' })).response.status, 201);
-  const duplicate = await postUser({ studentNo: '20267777', campusEmail: 'dup-b@campus.edu' });
+  assert.equal((await postUser({ studentNo: '20267777', campusEmail: 'dup-a@campus.edu', password: 'campus123' })).response.status, 201);
+  const duplicate = await postUser({ studentNo: '20267777', campusEmail: 'dup-b@campus.edu', password: 'campus123' });
   assert.equal(duplicate.response.status, 400);
   assert.ok(duplicate.body.errors.some((error) => error.includes('已存在')));
 });
 
 test('重复校园邮箱被拒绝', async () => {
-  assert.equal((await postUser({ studentNo: '20267778', campusEmail: 'dup-mail@campus.edu' })).response.status, 201);
-  const duplicate = await postUser({ studentNo: '20267779', campusEmail: 'dup-mail@campus.edu' });
+  assert.equal((await postUser({ studentNo: '20267778', campusEmail: 'dup-mail@campus.edu', password: 'campus123' })).response.status, 201);
+  const duplicate = await postUser({ studentNo: '20267779', campusEmail: 'dup-mail@campus.edu', password: 'campus123' });
   assert.equal(duplicate.response.status, 400);
 });
 
@@ -167,11 +168,9 @@ test('管理员不能抢单', async () => {
   assert.equal(response.status, 403);
 });
 
-test('无效身份请求返回 400', async () => {
-  const response = await fetch(`${base}/api/errands?view=${VIEWS.MINE}`, {
-    headers: { [IDENTITY_HEADER]: '999999' },
-  });
-  assert.equal(response.status, 400);
+test('未登录请求返回 401', async () => {
+  const response = await fetch(`${base}/api/errands?view=${VIEWS.MINE}`);
+  assert.equal(response.status, 401);
 });
 
 test('发布代取单后，发单人收到含代取单标识与新状态的站内消息', async () => {

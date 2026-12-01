@@ -1,15 +1,36 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { IDENTITY_HEADER, ROLES } from '../src/contract.js';
-import { ensureSeedUsers, openDatabase } from '../src/db.js';
+import { DEFAULT_PASSWORD, issueTokenForUser } from '../src/auth.js';
+import { ROLES } from '../src/contract.js';
+import { ensureSeedUsers, openDatabase, SEED_USERS } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
 
+let tokenByUser = new Map();
+
+export function bindTokens(db, users) {
+  for (const user of users) tokenByUser.set(user.id, issueTokenForUser(db, user.id));
+  return tokenByUser;
+}
+
 export function as(userId, options = {}) {
+  const token = tokenByUser.get(Number(userId));
   return {
     ...options,
-    headers: { ...(options.headers ?? {}), [IDENTITY_HEADER]: String(userId) },
+    headers: {
+      ...(options.headers ?? {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
   };
+}
+
+export async function signIn(base, campusEmail, password = DEFAULT_PASSWORD) {
+  const response = await fetch(`${base}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ campusEmail, password }),
+  });
+  return { response, body: await response.json() };
 }
 
 export function validPayload() {
@@ -30,6 +51,7 @@ export async function startTestServer(prefix = 'campus-errand-') {
   const users = ensureSeedUsers(db);
   const campusUsers = users.filter((user) => user.role === ROLES.CAMPUS_USER);
   const admin = users.find((user) => user.role === ROLES.ADMIN);
+  const tokens = bindTokens(db, users);
   const server = createAppServer({ db, defaultUserId: campusUsers[0].id });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 
@@ -40,6 +62,12 @@ export async function startTestServer(prefix = 'campus-errand-') {
     users,
     campusUsers,
     admin,
+    tokens: tokenByUser,
+    credentials: users.map((user, index) => ({
+      userId: user.id,
+      campusEmail: SEED_USERS[index].campusEmail,
+      password: DEFAULT_PASSWORD,
+    })),
     async close() {
       await new Promise((resolve) => server.close(resolve));
       db.close();

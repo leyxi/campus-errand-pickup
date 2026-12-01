@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROLES, VIEWS } from '../src/contract.js';
-import { as, validPayload } from '../scripts/support.mjs';
+import { as, bindTokens, validPayload } from '../scripts/support.mjs';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
 
@@ -27,6 +27,7 @@ before(async () => {
   tempDir = await mkdtemp(join(tmpdir(), 'campus-errand-hall-'));
   db = openDatabase(join(tempDir, 'test.db'));
   const users = ensureSeedUsers(db);
+  bindTokens(db, users);
   [u1, u2] = users.filter((user) => user.role === ROLES.CAMPUS_USER);
 
   server = createAppServer({ db, defaultUserId: u1.id });
@@ -74,7 +75,7 @@ test('提交成功后生成一条待接单代取单', async () => {
   assert.equal(typeof body.id, 'number');
 });
 
-test('报酬只是展示数字，不产生账务字段', async () => {
+test('代取单响应不夹带钱包字段', async () => {
   const { body } = await post(validPayload());
   assert.equal(typeof body.reward, 'number');
   assert.equal(body.reward, 3);

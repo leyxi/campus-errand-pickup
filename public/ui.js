@@ -67,7 +67,7 @@ export function renderTable(targetId, rows, {
           const input = document.createElement('input');
           input.type = 'text';
           input.className = 'row-note';
-          input.placeholder = '仲裁备注';
+          input.placeholder = action.placeholder ?? '仲裁备注';
           td.append(input);
           for (const option of action.options) {
             const button = document.createElement('button');

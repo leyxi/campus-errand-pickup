@@ -1,34 +1,54 @@
-import { IDENTITY_HEADER, ROLES, VIEWS } from '/contract.js';
+import { ROLES, VIEWS } from '/contract.js';
 import { fillSelect } from './ui.js';
 import { renderHall } from './views/hall.js';
 import { renderMine, setupTabs } from './views/mine.js';
 import { renderMessages } from './views/messages.js';
 import { renderDisputes } from './views/admin.js';
+import { renderWallet, renderMyTopups } from './views/wallet.js';
+import { renderApprovals } from './views/approval.js';
+import { renderPending, renderRecords } from './views/reviews.js';
 
-const USER_ID_KEY = 'campus-errand.user-id';
-const VIEW_IDS = ['hall', 'publish', 'mine', 'messages', 'account', 'admin'];
+const TOKEN_KEY = 'campus-errand.token';
+const VIEW_IDS = ['hall', 'publish', 'mine', 'messages', 'reviews', 'account', 'wallet', 'approval', 'admin'];
 
+let currentUser = null;
 let currentUsers = [];
 let activeView = 'hall';
 
-function apiFetch(path, options = {}) {
-  const headers = new Headers(options.headers ?? {});
-  const userId = localStorage.getItem(USER_ID_KEY);
-  if (userId) headers.set(IDENTITY_HEADER, userId);
-  return fetch(path, { ...options, headers });
-}
+const token = () => localStorage.getItem(TOKEN_KEY);
 
 function status(text) {
   document.getElementById('status-message').textContent = text;
 }
 
+function showLogin(message) {
+  currentUser = null;
+  currentUsers = [];
+  document.getElementById('login-view').hidden = false;
+  document.getElementById('app-layout').hidden = true;
+  document.getElementById('identity-note').textContent = '尚未登录';
+  document.getElementById('wallet-balance').textContent = '';
+  if (message) status(message);
+}
+
+async function apiFetch(path, options = {}) {
+  const headers = new Headers(options.headers ?? {});
+  if (token()) headers.set('Authorization', `Bearer ${token()}`);
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 401) {
+    showLogin('登录已失效，请重新登录');
+    throw new Error('unauthorized');
+  }
+  return response;
+}
+
 function isAdmin() {
-  const id = Number(localStorage.getItem(USER_ID_KEY));
-  return currentUsers.find((user) => user.id === id)?.role === ROLES.ADMIN;
+  return currentUser?.role === ROLES.ADMIN;
 }
 
 function showView(name) {
-  const target = VIEW_IDS.includes(name) && (name !== 'admin' || isAdmin()) ? name : 'hall';
+  const needsAdmin = name === 'admin' || name === 'approval';
+  const target = VIEW_IDS.includes(name) && (!needsAdmin || isAdmin()) ? name : 'hall';
   activeView = target;
   for (const id of VIEW_IDS) {
     document.getElementById(`view-${id}`).hidden = id !== target;
@@ -44,7 +64,8 @@ function showView(name) {
 function updateAdminViews() {
   const visible = isAdmin();
   document.getElementById('nav-admin').hidden = !visible;
-  if (!visible && activeView === 'admin') showView('hall');
+  document.getElementById('nav-approval').hidden = !visible;
+  if (!visible && (activeView === 'admin' || activeView === 'approval')) showView('hall');
 }
 
 function setupNav() {
@@ -90,7 +111,45 @@ async function loadDisputes() {
 }
 
 async function refreshAll() {
-  await Promise.all([loadLists(), loadMessages(), loadDisputes()]);
+  await Promise.all([loadLists(), loadMessages(), loadDisputes(), loadWalletData(), loadReviews()]);
+}
+
+async function loadReviews() {
+  const response = await apiFetch('/api/reviews');
+  const data = await response.json();
+  renderPending(data.pending, (id, stars, comment) => {
+    postAction(`/api/errands/${id}/reviews`, { stars, comment }, '提交评价');
+  });
+  renderRecords(data.records);
+}
+
+async function loadWalletData() {
+  const [wallet, topups] = await Promise.all([
+    apiFetch('/api/wallet').then((response) => response.json()),
+    apiFetch('/api/topups').then((response) => response.json()),
+  ]);
+  renderWallet(wallet);
+  document.getElementById('wallet-balance').textContent =
+    `余额 ¥${Number(wallet.balance).toFixed(2)}`;
+  renderMyTopups(topups);
+  if (isAdmin()) renderApprovals(topups, (id, outcome, note) => {
+    postAction(`/api/topups/${id}/review`, { outcome, note }, '充值审批');
+  });
+}
+
+async function postAction(path, body, label) {
+  try {
+    const response = await apiFetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    status(response.ok ? `${label}成功` : `${label}失败：${(result.errors ?? []).join('；')}`);
+    await refreshAll();
+  } catch {
+    status(`${label}失败：无法连接本地服务`);
+  }
 }
 
 async function actOnErrand(path, body, label) {
@@ -135,43 +194,67 @@ function resolveDispute(id, outcome, note) {
 }
 
 function updateIdentityNote() {
-  const id = Number(localStorage.getItem(USER_ID_KEY));
-  const user = currentUsers.find((item) => item.id === id);
-  const label = user ? `当前：${user.displayName}（${user.role}）` : '';
-  const warning = user?.disabled ? ' · 该账号已禁用，发单与抢单会被拒绝' : '';
-  document.getElementById('identity-note').textContent = label + warning;
+  if (!currentUser) return;
+  const warning = currentUser.disabled ? ' · 该账号已禁用' : '';
+  document.getElementById('identity-note').textContent =
+    `当前：${currentUser.displayName}（${currentUser.role}）${warning}`;
 }
 
 async function loadUsers() {
   const response = await apiFetch('/api/users');
   currentUsers = await response.json();
-
-  fillSelect(
-    'identity-switch',
-    currentUsers,
-    (user) => `${user.displayName}（${user.role}${user.disabled ? ' · 已禁用' : ''}）`,
-  );
   fillSelect(
     'disable-user-select',
     currentUsers.filter((user) => user.role === ROLES.CAMPUS_USER && !user.disabled),
     (user) => user.displayName,
   );
-
-  const stored = localStorage.getItem(USER_ID_KEY);
-  if (!currentUsers.some((user) => String(user.id) === stored)) {
-    const first = currentUsers.find((user) => user.role === ROLES.CAMPUS_USER);
-    localStorage.setItem(USER_ID_KEY, String(first.id));
-  }
-  document.getElementById('identity-switch').value = localStorage.getItem(USER_ID_KEY);
   updateIdentityNote();
   updateAdminViews();
 }
 
-document.getElementById('identity-switch').addEventListener('change', (event) => {
-  localStorage.setItem(USER_ID_KEY, event.target.value);
-  updateIdentityNote();
-  updateAdminViews();
-  refreshAll();
+async function enterApp(user) {
+  currentUser = user;
+  document.getElementById('login-view').hidden = true;
+  document.getElementById('app-layout').hidden = false;
+  await loadUsers();
+  showView(location.hash.slice(1));
+  await refreshAll();
+}
+
+document.getElementById('login-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  try {
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        campusEmail: data.get('campusEmail'),
+        password: data.get('password'),
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      status(`登录失败：${(result.errors ?? []).join('；')}`);
+      return;
+    }
+    localStorage.setItem(TOKEN_KEY, result.token);
+    status(`已登录：${result.user.displayName}`);
+    await enterApp(result.user);
+  } catch {
+    status('登录失败：无法连接本地服务');
+  }
+});
+
+document.getElementById('logout-button').addEventListener('click', async () => {
+  try {
+    await apiFetch('/api/auth/logout', { method: 'POST' });
+  } catch {
+    // 令牌失效时本地状态也要清空
+  }
+  localStorage.removeItem(TOKEN_KEY);
+  showLogin('已退出登录');
 });
 
 document.getElementById('refresh-button').addEventListener('click', refreshAll);
@@ -229,6 +312,7 @@ document.getElementById('user-form').addEventListener('submit', async (event) =>
   const payload = {
     studentNo: data.get('studentNo'),
     campusEmail: data.get('campusEmail'),
+    password: data.get('password'),
   };
 
   try {
@@ -242,16 +326,32 @@ document.getElementById('user-form').addEventListener('submit', async (event) =>
       status(`新建失败：${(result.errors ?? []).join('；')}`);
       return;
     }
-    status(`已创建校园用户：${result.displayName}`);
+    status(`已创建校园用户：${result.displayName}，请用新口令登录`);
     form.reset();
-    await loadUsers();
   } catch {
     status('新建失败：无法连接本地服务');
   }
 });
 
+document.getElementById('topup-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const amount = Number(new FormData(form).get('amount'));
+  await postAction('/api/topups', { amount }, '提交充值申请');
+  form.reset();
+});
+
 setupTabs();
 setupNav();
-await loadUsers();
-showView(location.hash.slice(1));
-await refreshAll();
+if (token()) {
+  try {
+    const response = await apiFetch('/api/auth/me');
+    if (response.ok) {
+      await enterApp(await response.json());
+      // enterApp 不返回
+    }
+  } catch {
+    // 401 已由 apiFetch 切回登录界面
+  }
+}
+if (!currentUser) showLogin('');

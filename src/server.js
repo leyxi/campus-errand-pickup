@@ -3,15 +3,19 @@ import { readFile } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  IDENTITY_HEADER,
   ROLES,
   VIEWS,
   validateAdvance,
   validateComplete,
   validateCreate,
   validateCreateUser,
+  validateLogin,
   validateResolve,
+  validateReview,
+  validateTopup,
+  validateTopupReview,
 } from './contract.js';
+import { login, logout, userForToken } from './auth.js';
 import {
   advanceErrand,
   cancelErrand,
@@ -24,7 +28,9 @@ import {
   resolveDispute,
 } from './errands.js';
 import { listMessages } from './messages.js';
-import { createUser, disableUser, findActiveUser, listUsers, userExists } from './users.js';
+import { getWallet, listMyTopups, requestTopup, reviewTopup } from './wallet.js';
+import { createReview, listReviewables, listReviewsForUser } from './reviews.js';
+import { createUser, disableUser, listUsers, userExists } from './users.js';
 
 const SRC_DIR = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(SRC_DIR, '..', 'public');
@@ -35,6 +41,9 @@ const STATIC_FILES = new Map([
   ['/views/mine.js', join(PUBLIC_DIR, 'views', 'mine.js')],
   ['/views/messages.js', join(PUBLIC_DIR, 'views', 'messages.js')],
   ['/views/admin.js', join(PUBLIC_DIR, 'views', 'admin.js')],
+  ['/views/wallet.js', join(PUBLIC_DIR, 'views', 'wallet.js')],
+  ['/views/approval.js', join(PUBLIC_DIR, 'views', 'approval.js')],
+  ['/views/reviews.js', join(PUBLIC_DIR, 'views', 'reviews.js')],
   ['/style.css', join(PUBLIC_DIR, 'style.css')],
   ['/contract.js', join(SRC_DIR, 'contract.js')],
   ['/states.js', join(SRC_DIR, 'domain', 'states.js')],
@@ -46,7 +55,8 @@ const MIME = {
 };
 const MAX_BODY_BYTES = 64 * 1024;
 const INVALID_BODY_ERRORS = ['请求体不是合法 JSON 或超过大小限制'];
-const INVALID_IDENTITY_ERRORS = ['当前身份无效'];
+const UNAUTHORIZED_ERRORS = ['请先登录'];
+const INVALID_LOGIN_ERRORS = ['校园邮箱或密码不正确'];
 const ADMIN_BLOCKED_ERRORS = ['管理员不参与正常代取流程'];
 const ADMIN_ONLY_ERRORS = ['只有管理员可以执行此操作'];
 const CLAIM_PATH = /^\/api\/errands\/(\d+)\/claim$/;
@@ -56,6 +66,8 @@ const CANCEL_PATH = /^\/api\/errands\/(\d+)\/cancel$/;
 const DISPUTE_PATH = /^\/api\/errands\/(\d+)\/dispute$/;
 const RESOLVE_PATH = /^\/api\/disputes\/(\d+)\/resolve$/;
 const DISABLE_PATH = /^\/api\/users\/(\d+)\/disable$/;
+const REVIEW_TOPUP_PATH = /^\/api\/topups\/(\d+)\/review$/;
+const REVIEW_PATH = /^\/api\/errands\/(\d+)\/reviews$/;
 
 const NOT_FOUND = Object.freeze({ status: 404, error: 'Not found' });
 const STALE = Object.freeze({ status: 409, error: '状态已变化，请刷新后重试' });
@@ -94,6 +106,17 @@ const OUTCOME_MESSAGES = Object.freeze({
     'not-flagged': { status: 409, error: '该代取单尚未提请纠纷' },
     'already-settled': { status: 409, error: '该代取单已收场，无需仲裁' },
     stale: STALE,
+  }),
+  review: Object.freeze({
+    missing: NOT_FOUND,
+    'already-reviewed': { status: 409, error: '该充值申请已审批，不能重复处理' },
+  }),
+  reviewErrand: Object.freeze({
+    missing: NOT_FOUND,
+    'not-completed': { status: 409, error: '只有已完成的代取单可以评价' },
+    'not-party': { status: 403, error: '只有该代取单的当事人可以评价' },
+    self: { status: 403, error: '不能评价自己' },
+    duplicate: { status: 409, error: '该代取单已经评价过对方' },
   }),
 });
 
@@ -148,17 +171,15 @@ async function parseBody(req, res) {
   }
 }
 
-function resolveUser(req, { db, defaultUserId }) {
-  const raw = req.headers[IDENTITY_HEADER];
-  if (raw === undefined) return findActiveUser(db, defaultUserId);
-  const id = Number(Array.isArray(raw) ? raw[0] : raw);
-  if (!Number.isInteger(id) || id <= 0) return null;
-  return findActiveUser(db, id);
+function tokenFromRequest(req) {
+  const header = req.headers.authorization;
+  if (typeof header !== 'string' || !header.startsWith('Bearer ')) return null;
+  return header.slice('Bearer '.length).trim() || null;
 }
 
 function requireUser(req, res, context) {
-  const user = resolveUser(req, context);
-  if (!user) sendErrors(res, 400, INVALID_IDENTITY_ERRORS);
+  const user = userForToken(context.db, tokenFromRequest(req));
+  if (!user) sendErrors(res, 401, UNAUTHORIZED_ERRORS);
   return user;
 }
 
@@ -186,7 +207,91 @@ export function createAppServer(context) {
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
+      if (req.method === 'POST' && url.pathname === '/api/auth/login') {
+        const parsed = await parseBody(req, res);
+        if (!parsed.ok) return;
+        const { value, errors } = validateLogin(parsed.payload);
+        if (errors.length) return sendErrors(res, 400, errors);
+        const session = login(context.db, value.campusEmail, value.password);
+        if (!session) return sendErrors(res, 401, INVALID_LOGIN_ERRORS);
+        return sendJson(res, 200, session);
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/auth/me') {
+        const user = requireUser(req, res, context);
+        if (!user) return;
+        return sendJson(res, 200, user);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
+        if (!requireUser(req, res, context)) return;
+        logout(context.db, tokenFromRequest(req));
+        return sendJson(res, 200, { loggedOut: true });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/wallet') {
+        const user = requireUser(req, res, context);
+        if (!user) return;
+        return sendJson(res, 200, getWallet(context.db, user.id));
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/topups') {
+        const user = requireUser(req, res, context);
+        if (!user) return;
+        if (user.role !== ROLES.CAMPUS_USER) {
+          return sendErrors(res, 403, ADMIN_BLOCKED_ERRORS);
+        }
+        const parsed = await parseBody(req, res);
+        if (!parsed.ok) return;
+        const { value, errors } = validateTopup(parsed.payload);
+        if (errors.length) return sendErrors(res, 400, errors);
+        return sendJson(res, 201, requestTopup(context.db, user.id, value.amount));
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/topups') {
+        const user = requireUser(req, res, context);
+        if (!user) return;
+        return sendJson(res, 200, listMyTopups(context.db, user.id, user.role));
+      }
+
+      const review = req.method === 'POST' && REVIEW_TOPUP_PATH.exec(url.pathname);
+      if (review) {
+        if (!requireAdmin(req, res, context)) return;
+        const parsed = await parseBody(req, res);
+        if (!parsed.ok) return;
+        const { value, errors } = validateTopupReview(parsed.payload);
+        if (errors.length) return sendErrors(res, 400, errors);
+        const result = reviewTopup(context.db, Number(review[1]), value.outcome, value.note);
+        if (sendOutcome(res, result, 'review')) return;
+        return sendJson(res, 200, result.detail);
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/reviews') {
+        const user = requireUser(req, res, context);
+        if (!user) return;
+        return sendJson(res, 200, {
+          pending: listReviewables(context.db, user.id),
+          records: listReviewsForUser(context.db, user.id),
+        });
+      }
+
+      const reviewErrand = req.method === 'POST' && REVIEW_PATH.exec(url.pathname);
+      if (reviewErrand) {
+        const user = requireCampusUser(req, res, context);
+        if (!user) return;
+        const parsed = await parseBody(req, res);
+        if (!parsed.ok) return;
+        const { value, errors } = validateReview(parsed.payload);
+        if (errors.length) return sendErrors(res, 400, errors);
+        const result = createReview(
+          context.db, Number(reviewErrand[1]), user.id, value.stars, value.comment,
+        );
+        if (sendOutcome(res, result, 'reviewErrand')) return;
+        return sendJson(res, 201, result.detail);
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/users') {
+        if (!requireUser(req, res, context)) return;
         return sendJson(res, 200, listUsers(context.db));
       }
 
@@ -240,7 +345,11 @@ export function createAppServer(context) {
         if (!parsed.ok) return;
         const { value, errors } = validateCreate(parsed.payload);
         if (errors.length) return sendErrors(res, 400, errors);
-        return sendJson(res, 201, createErrand(context, value, user.id));
+        const result = createErrand(context, value, user.id);
+        if (result.outcome === 'insufficient-balance') {
+          return sendErrors(res, 400, ['钱包余额不足，请先提交充值申请']);
+        }
+        return sendJson(res, 201, result);
       }
 
       if (req.method === 'GET' && url.pathname === '/api/errands') {

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROLES, VIEWS } from '../src/contract.js';
-import { as, validPayload } from '../scripts/support.mjs';
+import { as, bindTokens, validPayload } from '../scripts/support.mjs';
 import { ensureSeedUsers, openDatabase } from '../src/db.js';
 import { createAppServer } from '../src/server.js';
 
@@ -21,6 +21,7 @@ before(async () => {
   tempDir = await mkdtemp(join(tmpdir(), 'campus-errand-dispute-'));
   db = openDatabase(join(tempDir, 'test.db'));
   const users = ensureSeedUsers(db);
+  bindTokens(db, users);
   [publisher, assignee, stranger] = users.filter((user) => user.role === ROLES.CAMPUS_USER);
   admin = users.find((user) => user.role === ROLES.ADMIN);
 
@@ -106,9 +107,11 @@ async function createCampusUser(studentNo) {
   const response = await fetch(`${base}/api/users`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ studentNo, campusEmail: `${studentNo}@campus.edu` }),
+    body: JSON.stringify({ studentNo, campusEmail: `${studentNo}@campus.edu`, password: 'campus123' }),
   });
-  return (await response.json()).id;
+  const id = (await response.json()).id;
+  bindTokens(db, [{ id }]);
+  return id;
 }
 
 test('发单人可取消待接单的代取单', async () => {
@@ -256,23 +259,23 @@ test('管理员可禁用校园用户账号', async () => {
 test('禁用账号后身份响应带 disabled 标记', async () => {
   const target = await createCampusUser('20261004');
   await disable(admin.id, target);
-  const users = await fetch(`${base}/api/users`).then((response) => response.json());
+  const users = await fetch(`${base}/api/users`, as(admin.id)).then((response) => response.json());
   assert.equal(users.find((user) => user.id === target).disabled, 1);
 });
 
-test('被禁用的校园用户不能发布代取单', async () => {
+test('被禁用的校园用户令牌失效，不能发布代取单', async () => {
   const target = await createCampusUser('20261002');
   await disable(admin.id, target);
   const result = await publish(target);
-  assert.equal(result.response.status, 400);
+  assert.equal(result.response.status, 401);
 });
 
-test('被禁用的校园用户不能抢单', async () => {
+test('被禁用的校园用户令牌失效，不能抢单', async () => {
   const target = await createCampusUser('20261003');
   await disable(admin.id, target);
   const created = (await publish()).body;
   const response = await claim(created.id, target);
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 401);
 });
 
 test('取消写入站内消息', async () => {

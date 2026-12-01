@@ -24,7 +24,7 @@
 ```bash
 npm run check     # 术语 / 测试接缝 / ADR 编号 / 票状态
 npm test          # 先 check 再跑全部回归测试
-npm run demo      # 三个场景全部检查项 [OK]，退出码 0
+npm run demo      # 四个场景全部检查项 [OK]，退出码 0
 npm start         # http://127.0.0.1:3000 真实运行，现场演示用
 ```
 
@@ -61,7 +61,7 @@ npm test > npm-test-output.txt 2>&1
 | 分项 | 证据位置 | 现场动作 |
 | --- | --- | --- |
 | ① 选题与需求文档 | `.scratch/campus-errand/spec.md` 的 Problem Statement、42 条用户故事、Out of Scope；`docs/PROJECT_INTRO.md` 第一节 | 打开一句话定位与范围外清单 |
-| ② 技术规范（SPEC） | `spec.md` Implementation / Testing Decisions、`docs/adr/`、`src/db.js`、`src/contract.js` | 对照三张表与接口投影；改动记录看 ADR 与票 |
+| ② 技术规范（SPEC） | `spec.md` Implementation / Testing Decisions、`docs/adr/`、`src/db.js`、`src/contract.js` | 对照八张表与接口投影；改动记录看 ADR-0016 与票 17–20 |
 | ③ 功能实现与可运行性 | `npm start`、`npm run demo`、`docs/DEMO.md` 场景 A/B/C 与「其它异常出口」 | 现场真实运行；故意输错送达确认码、让第三个校园用户抢同一条 |
 | ④ 代码质量与结构 | `public/app.js` 与 `public/views/`、`src/server.js` 的 `sendOutcome`、`scripts/support.mjs`、`CODING_STANDARDS.md` | 指出分层、共享脚手架与「为什么」类注释 |
 | ⑤ 测试与验证证据 | `npm test` 原始输出、`test/`、`scripts/check.mjs`、`.github/workflows/check.yml` | 展示 TAP 通过 / 失败状态与 ≥3 类边界用例 |
@@ -82,7 +82,7 @@ npm test > npm-test-output.txt 2>&1
 
 - [ ] `docs/PROJECT_INTRO.md` 第七节分工表、成员姓名与学号、单人成队申请情况。
 - [ ] `docs/PROJECT_INTRO.md` 第八节：哪些由本人改写与判断、选哪一条「拉回来」实例、判据怎么讲。
-- [ ] PPT 封面 / 分工表占位、P7 视图组成按 ADR-0015 更新、P13 AI 实例与本人核对。
+- [ ] PPT 封面 / 分工表占位、P7 视图组成按 ADR-0015 更新（现为九个界面）；P4 / P6 / P11 / P14 按 ADR-0016 更新不做清单、八张表、登录与钱包口径；P13 AI 实例与本人核对。
 - [ ] zip 命名中的成员名、`npm-test-output.txt`、git 链接可访问性、另一台机器解压复跑。
 - [ ] 四份实验与同伴互评表按课程平台要求提交。
 
