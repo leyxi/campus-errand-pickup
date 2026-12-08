@@ -10,6 +10,8 @@
     "start": "node src/main.js",
     "demo": "node scripts/demo.mjs",
     "check": "node scripts/check.mjs",
+    "mcp": "node scripts/mcp-stdio.mjs",
+    "assistant": "node scripts/assistant-demo.mjs",
     "pretest": "npm run check",
     "test": "node --test"
   }

@@ -59,7 +59,7 @@ console.log(`服务 127.0.0.1:${server.address().port}，内存数据库，演�
 console.log('身份：U1 发单人 / U2 接单人 / U3 抢单失败方 / 管理员');
 
 try {
-  const signedIn = await signIn(base, 'u1@campus.edu');
+  const signedIn = await signIn(base, 'aaa');
   check('U1 用口令登录并取得令牌', signedIn.response.status === 200, `HTTP ${signedIn.response.status}`);
   const u1Baseline = (await call('/api/wallet', u1.id)).data.balance;
   const u2Baseline = (await call('/api/wallet', u2.id)).data.balance;

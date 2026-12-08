@@ -38,6 +38,19 @@ export function createUser(db, value) {
   return findActiveUser(db, Number(result.lastInsertRowid));
 }
 
+export function registerUser(db, value) {
+  let studentNo = 20260001;
+  while (db.prepare('SELECT 1 FROM campus_user WHERE student_no = ?').get(String(studentNo))) {
+    studentNo += 1;
+  }
+  return createUser(db, {
+    studentNo: String(studentNo),
+    campusEmail: value.account,
+    displayName: value.account,
+    password: value.password,
+  });
+}
+
 export function disableUser(db, id) {
   const result = db.prepare(`
     UPDATE campus_user SET disabled = 1

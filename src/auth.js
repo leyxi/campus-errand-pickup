@@ -1,7 +1,7 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { toUserSummary } from './contract.js';
 
-export const DEFAULT_PASSWORD = 'campus123';
+export const DEFAULT_PASSWORD = '123';
 
 export function hashPassword(password) {
   const salt = randomBytes(16);

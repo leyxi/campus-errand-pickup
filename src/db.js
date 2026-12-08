@@ -4,10 +4,10 @@ import { ROLES, toUserSummary } from './contract.js';
 import { ensureSeedBalances, ensureWallets } from './wallet.js';
 
 export const SEED_USERS = Object.freeze([
-  Object.freeze({ studentNo: '20260001', campusEmail: 'u1@campus.edu', displayName: '校园用户 U1', role: ROLES.CAMPUS_USER }),
-  Object.freeze({ studentNo: '20260002', campusEmail: 'u2@campus.edu', displayName: '校园用户 U2', role: ROLES.CAMPUS_USER }),
-  Object.freeze({ studentNo: '20260003', campusEmail: 'u3@campus.edu', displayName: '校园用户 U3', role: ROLES.CAMPUS_USER }),
-  Object.freeze({ studentNo: '90000001', campusEmail: 'admin@campus.edu', displayName: '管理员', role: ROLES.ADMIN }),
+  Object.freeze({ studentNo: '20260001', campusEmail: 'aaa', displayName: '校园用户 U1', role: ROLES.CAMPUS_USER, password: '123' }),
+  Object.freeze({ studentNo: '20260002', campusEmail: 'bbb', displayName: '校园用户 U2', role: ROLES.CAMPUS_USER, password: '123' }),
+  Object.freeze({ studentNo: '20260003', campusEmail: 'ccc', displayName: '校园用户 U3', role: ROLES.CAMPUS_USER, password: '123' }),
+  Object.freeze({ studentNo: '90000001', campusEmail: 'admin', displayName: '管理员', role: ROLES.ADMIN, password: 'admin' }),
 ]);
 
 export const SCHEMA = `
@@ -133,7 +133,7 @@ export function ensureSeedUsers(db) {
      WHERE campus_email = ? AND password_hash IS NULL
   `);
   for (const user of SEED_USERS) {
-    const hash = hashPassword(DEFAULT_PASSWORD);
+    const hash = hashPassword(user.password ?? DEFAULT_PASSWORD);
     insert.run(user.studentNo, user.campusEmail, user.displayName, hash, user.role, now);
     fillMissingHash.run(hash, user.campusEmail);
   }

@@ -10,6 +10,7 @@ import {
   validateCreate,
   validateCreateUser,
   validateLogin,
+  validateRegister,
   validateResolve,
   validateReview,
   validateTopup,
@@ -30,7 +31,10 @@ import {
 import { listMessages } from './messages.js';
 import { getWallet, listEntries, listMyTopups, requestTopup, reviewTopup } from './wallet.js';
 import { createReview, listReviewables, listReviewsForUser } from './reviews.js';
-import { createUser, disableUser, listUsers, userExists } from './users.js';
+import { createUser, disableUser, listUsers, registerUser, userExists } from './users.js';
+import { TOOLS } from './mcp/tools.js';
+import { createLlm } from './agent/llm.js';
+import { runAgent } from './agent/agent.js';
 
 const SRC_DIR = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(SRC_DIR, '..', 'public');
@@ -44,6 +48,7 @@ const STATIC_FILES = new Map([
   ['/views/wallet.js', join(PUBLIC_DIR, 'views', 'wallet.js')],
   ['/views/approval.js', join(PUBLIC_DIR, 'views', 'approval.js')],
   ['/views/reviews.js', join(PUBLIC_DIR, 'views', 'reviews.js')],
+  ['/views/assistant.js', join(PUBLIC_DIR, 'views', 'assistant.js')],
   ['/style.css', join(PUBLIC_DIR, 'style.css')],
   ['/contract.js', join(SRC_DIR, 'contract.js')],
   ['/states.js', join(SRC_DIR, 'domain', 'states.js')],
@@ -207,6 +212,18 @@ export function createAppServer(context) {
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
+      if (req.method === 'POST' && url.pathname === '/api/auth/register') {
+        const parsed = await parseBody(req, res);
+        if (!parsed.ok) return;
+        const { value, errors } = validateRegister(parsed.payload);
+        if (errors.length) return sendErrors(res, 400, errors);
+        const taken = context.db.prepare(
+          'SELECT 1 FROM campus_user WHERE campus_email = ? OR student_no = ?',
+        ).get(value.account, value.account);
+        if (taken) return sendErrors(res, 409, ['账号已存在，请更换后重试']);
+        return sendJson(res, 201, { user: registerUser(context.db, value) });
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/auth/login') {
         const parsed = await parseBody(req, res);
         if (!parsed.ok) return;
@@ -418,6 +435,64 @@ export function createAppServer(context) {
         const result = cancelErrand(context, Number(cancel[1]), user.id);
         if (sendOutcome(res, result, 'cancel')) return;
         return sendJson(res, 200, result.detail);
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/assistant/tools') {
+        if (!requireUser(req, res, context)) return;
+        return sendJson(res, 200, { tools: TOOLS });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/assistant/status') {
+        if (!requireUser(req, res, context)) return;
+        let llm;
+        try {
+          llm = createLlm();
+        } catch {
+          llm = { mode: 'offline', label: '本地离线引擎（回退）' };
+        }
+        return sendJson(res, 200, {
+          mode: llm.mode,
+          label: llm.label,
+          toolCount: TOOLS.length,
+          protocol: 'MCP / JSON-RPC 2.0',
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/assistant/chat') {
+        const user = requireUser(req, res, context);
+        if (!user) return;
+        const parsed = await parseBody(req, res);
+        if (!parsed.ok) return;
+        const message = typeof parsed.payload.message === 'string'
+          ? parsed.payload.message.trim().slice(0, 2000) : '';
+        if (!message) return sendErrors(res, 400, ['消息不能为空']);
+
+        const history = Array.isArray(parsed.payload.history)
+          ? parsed.payload.history.filter((turn) => (
+            turn && (turn.role === 'user' || turn.role === 'assistant')
+            && typeof turn.content === 'string'
+          )).slice(-12).map((turn) => ({ role: turn.role, content: turn.content.slice(0, 2000) }))
+          : [];
+
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        });
+        const send = (event) => {
+          res.write(`data: ${JSON.stringify(event)}\n\n`);
+        };
+        let llm;
+        try {
+          llm = createLlm();
+        } catch (error) {
+          return sendErrors(res, 500, [error.message]);
+        }
+
+        // 对话只在当前页面会话内存在，不落库；切换账号后界面重置为空白。
+        await runAgent({ message, history, user, db: context.db, emit: send, llm });
+        return res.end();
       }
 
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {

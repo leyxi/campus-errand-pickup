@@ -1,3 +1,4 @@
+import './load-env.js';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ensureDefaultUser, openDatabase } from './db.js';

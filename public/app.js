@@ -7,18 +7,25 @@ import { renderDisputes } from './views/admin.js';
 import { renderWallet, renderMyTopups, renderEntries } from './views/wallet.js';
 import { renderApprovals } from './views/approval.js';
 import { renderPending, renderRecords } from './views/reviews.js';
+import { setupAssistant } from './views/assistant.js';
 
 const TOKEN_KEY = 'campus-errand.token';
-const VIEW_IDS = ['hall', 'publish', 'mine', 'messages', 'reviews', 'account', 'wallet', 'approval', 'admin'];
+const VIEW_IDS = ['hall', 'publish', 'mine', 'messages', 'reviews', 'assistant', 'wallet', 'approval', 'admin'];
 
 let currentUser = null;
 let currentUsers = [];
 let activeView = 'hall';
+let assistantApi = null;
 
 const token = () => localStorage.getItem(TOKEN_KEY);
 
 function status(text) {
   document.getElementById('status-message').textContent = text;
+}
+
+function showAuthPanel(name) {
+  document.getElementById('login-panel').hidden = name !== 'login';
+  document.getElementById('register-panel').hidden = name !== 'register';
 }
 
 function showLogin(message) {
@@ -28,6 +35,8 @@ function showLogin(message) {
   document.getElementById('app-layout').hidden = true;
   document.getElementById('identity-note').textContent = '尚未登录';
   document.getElementById('wallet-balance').textContent = '';
+  showAuthPanel('login');
+  if (assistantApi) assistantApi.resetThread();
   if (message) status(message);
 }
 
@@ -228,29 +237,72 @@ async function enterApp(user) {
   await refreshAll();
 }
 
-document.getElementById('login-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const data = new FormData(form);
+async function signInAndEnter(account, password, successLabel = '已登录') {
   try {
     const response = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        campusEmail: data.get('campusEmail'),
-        password: data.get('password'),
-      }),
+      body: JSON.stringify({ campusEmail: account, password }),
     });
     const result = await response.json();
     if (!response.ok) {
       status(`登录失败：${(result.errors ?? []).join('；')}`);
-      return;
+      return false;
     }
     localStorage.setItem(TOKEN_KEY, result.token);
-    status(`已登录：${result.user.displayName}`);
+    status(`${successLabel}：${result.user.displayName}`);
     await enterApp(result.user);
+    return true;
   } catch {
     status('登录失败：无法连接本地服务');
+    return false;
+  }
+}
+
+document.getElementById('login-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const data = new FormData(event.currentTarget);
+  await signInAndEnter(data.get('campusEmail'), data.get('password'));
+});
+
+document.getElementById('show-register').addEventListener('click', () => {
+  document.getElementById('register-form').reset();
+  showAuthPanel('register');
+  status('');
+});
+
+document.getElementById('show-login').addEventListener('click', () => {
+  showAuthPanel('login');
+  status('');
+});
+
+document.getElementById('register-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const account = String(data.get('account') ?? '').trim();
+  const password = String(data.get('password') ?? '');
+  const confirmPassword = String(data.get('confirmPassword') ?? '');
+  if (password !== confirmPassword) {
+    status('注册失败：两次输入的密码不一致');
+    return;
+  }
+  try {
+    const response = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ account, password, confirmPassword }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      status(`注册失败：${(result.errors ?? []).join('；')}`);
+      return;
+    }
+    form.reset();
+    showAuthPanel('login');
+    await signInAndEnter(account, password, '注册成功，已自动登录');
+  } catch {
+    status('注册失败：无法连接本地服务');
   }
 });
 
@@ -312,34 +364,6 @@ document.getElementById('publish-form').addEventListener('submit', async (event)
   }
 });
 
-document.getElementById('user-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const data = new FormData(form);
-  const payload = {
-    studentNo: data.get('studentNo'),
-    campusEmail: data.get('campusEmail'),
-    password: data.get('password'),
-  };
-
-  try {
-    const response = await apiFetch('/api/users', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const result = await response.json();
-    if (!response.ok) {
-      status(`新建失败：${(result.errors ?? []).join('；')}`);
-      return;
-    }
-    status(`已创建校园用户：${result.displayName}，请用新口令登录`);
-    form.reset();
-  } catch {
-    status('新建失败：无法连接本地服务');
-  }
-});
-
 document.getElementById('topup-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -350,6 +374,7 @@ document.getElementById('topup-form').addEventListener('submit', async (event) =
 
 setupTabs();
 setupNav();
+assistantApi = setupAssistant({ apiFetch, status });
 if (token()) {
   try {
     const response = await apiFetch('/api/auth/me');

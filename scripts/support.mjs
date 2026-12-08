@@ -66,7 +66,7 @@ export async function startTestServer(prefix = 'campus-errand-') {
     credentials: users.map((user, index) => ({
       userId: user.id,
       campusEmail: SEED_USERS[index].campusEmail,
-      password: DEFAULT_PASSWORD,
+      password: SEED_USERS[index].password ?? DEFAULT_PASSWORD,
     })),
     async close() {
       await new Promise((resolve) => server.close(resolve));

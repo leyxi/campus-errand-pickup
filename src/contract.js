@@ -136,6 +136,7 @@ export const CREATE_USER_FIELDS = Object.freeze([
 ]);
 
 export const LOGIN_FIELDS = Object.freeze(['campusEmail', 'password']);
+export const REGISTER_FIELDS = Object.freeze(['account', 'password', 'confirmPassword']);
 
 export const ADVANCE_FIELDS = Object.freeze(['toState']);
 export const COMPLETE_FIELDS = Object.freeze(['code']);
@@ -243,6 +244,39 @@ export function validateLogin(payload) {
     value: errors.length ? null : { campusEmail: campusEmail.trim(), password },
     errors,
   };
+}
+
+const RESERVED_ACCOUNTS = Object.freeze(['admin', 'administrator', 'root', '管理员']);
+
+export function validateRegister(payload) {
+  const errors = [];
+  if (!isObject(payload)) return { value: null, errors: ['请求体必须是 JSON 对象'] };
+  rejectUnknownFields(payload, REGISTER_FIELDS, errors);
+
+  const value = {};
+  const { account, password, confirmPassword } = payload;
+  if (typeof account !== 'string' || account.trim() === '') {
+    errors.push('account 必须是非空字符串');
+  } else {
+    const trimmed = account.trim();
+    if (trimmed.length > 32) {
+      errors.push('account 不能超过 32 个字符');
+    } else if (RESERVED_ACCOUNTS.includes(trimmed.toLowerCase())) {
+      errors.push('该账号为系统保留账号，不能注册');
+    } else {
+      value.account = trimmed;
+    }
+  }
+  if (typeof password !== 'string' || password.length < 3) {
+    errors.push('password 至少需要 3 个字符');
+  } else {
+    value.password = password;
+  }
+  if (typeof confirmPassword !== 'string' || confirmPassword !== password) {
+    errors.push('两次输入的密码不一致');
+  }
+
+  return { value: errors.length ? null : value, errors };
 }
 
 export function validateResolve(payload) {

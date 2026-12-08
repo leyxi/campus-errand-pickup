@@ -36,7 +36,7 @@
 | 我的代取单 | 发单 / 接单双 tab；发单 tab 可见送达确认码与仲裁备注，接单 tab 可推进状态、录入送达确认码、提请纠纷 | `public/views/mine.js`、`src/errands.js` | 场景 A 第 5–9 步；场景 B、C |
 | 站内消息 | 按身份隔离的状态变化留痕，另有「按代取单回看」的折叠时间线 | `public/views/messages.js`、`src/messages.js` | 场景 A 第 10 步 |
 | 评价 | 已完成代取单双方各评一次，星级 1–5 与文字，区分「我发出 / 我收到」，只展示 | `public/views/reviews.js`、`src/reviews.js` | 场景 D 第 5–6 步 |
-| 新建账号 | 学号（6–12 位数字）、校园邮箱（`@campus.edu`）与至少 6 位登录口令的格式与重复校验 | `public/index.html`、`src/users.js` | `docs/DEMO.md`「其它异常出口」 |
+| 账号注册 | 登录页蓝色入口；账号、密码、确认密码三项校验，注册即普通校园用户，管理员账号唯一且保留 | `public/index.html`、`public/app.js`、`src/users.js` | `docs/DEMO.md`「其它异常出口」 |
 | 虚拟钱包 | 显示余额、冻结金额与钱包流水；提交充值申请并查看审批结果 | `public/views/wallet.js`、`src/wallet.js` | 场景 D 第 1、4 步 |
 | 充值审批 | 仅管理员可见；批准或拒绝充值申请并留备注，批准才入账、每笔只能审批一次 | `public/views/approval.js`、`src/wallet.js` | 场景 D 第 2–3 步 |
 | 管理员 | 仅管理员可见；纠纷列表（只列已提请且未收场）、置为已取消 / 强制完成 + 必填备注、禁用账号 | `public/views/admin.js`、`src/server.js` | 场景 C 第 3–7 步 |
@@ -75,7 +75,7 @@
 
 - 无第三方密钥：口令用 `node:crypto` 的 scrypt 随机盐哈希存储，登录签发随机会话令牌并存 `session` 表；退出即删令牌，禁用账号后旧令牌立即失效。没有硬编码密钥或 token（ADR-0016）。
 - 零第三方依赖：只用 Node 内置能力；`docs/adr/` 与 `GLOSSARY.md` 记录决策来源与术语来源，不存在来源不明的依赖或技能。
-- 演示数据脱敏：预置身份是「校园用户 U1 / U2 / U3」与「管理员」，学号与校园邮箱均为虚构样例（`src/db.js` 的 `SEED_USERS`），不含真实姓名与学号。
+- 演示数据脱敏：预置身份是「校园用户 U1 / U2 / U3」与「管理员」，登录账号为 `aaa` / `bbb` / `ccc` / `admin`，学号为虚构样例（`src/db.js` 的 `SEED_USERS`），不含真实姓名与学号。
 - 凭证可见范围由服务端投影层按视图白名单控制：待接单大厅与接单 tab 拿不到送达确认码，取件信息只对当事双方可见。
 - 运行期数据库文件不入库（`.gitignore`）；`.env`、私钥类文件也在忽略规则内。
 

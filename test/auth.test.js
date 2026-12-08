@@ -22,7 +22,7 @@ const post = (path, body, token) => fetch(`${server.base}${path}`, {
 });
 
 test('预置校园用户用口令登录，响应含令牌且不含敏感字段', async () => {
-  const { response, body } = await signIn(server.base, 'u1@campus.edu');
+  const { response, body } = await signIn(server.base, 'aaa');
   assert.equal(response.status, 200);
   assert.equal(typeof body.token, 'string');
   assert.ok(body.token.length >= 32);
@@ -33,13 +33,13 @@ test('预置校园用户用口令登录，响应含令牌且不含敏感字段',
 });
 
 test('错误口令不能登录', async () => {
-  const { response, body } = await signIn(server.base, 'u1@campus.edu', 'wrong-password');
+  const { response, body } = await signIn(server.base, 'aaa', 'wrong-password');
   assert.equal(response.status, 401);
   assert.ok(body.errors.some((error) => error.includes('邮箱或密码')));
 });
 
 test('不存在的校园邮箱不能登录', async () => {
-  const { response } = await signIn(server.base, 'nobody@campus.edu');
+  const { response } = await signIn(server.base, 'nobody');
   assert.equal(response.status, 401);
 });
 
@@ -51,7 +51,7 @@ test('未登录访问受保护端点返回 401', async () => {
 });
 
 test('退出后原令牌立即失效', async () => {
-  const { body } = await signIn(server.base, 'u2@campus.edu');
+  const { body } = await signIn(server.base, 'bbb');
   const before = await fetch(`${server.base}/api/messages`, {
     headers: { Authorization: `Bearer ${body.token}` },
   });
@@ -91,7 +91,7 @@ test('口令不足六位被拒绝且不落库', async () => {
 });
 
 test('被禁用校园用户的既有令牌失效', async () => {
-  const credential = server.credentials.find((item) => item.campusEmail === 'u3@campus.edu');
+  const credential = server.credentials.find((item) => item.campusEmail === 'ccc');
   const adminToken = server.tokens.get(server.admin.id);
   const disabled = await post(`/api/users/${credential.userId}/disable`, {}, adminToken);
   assert.equal(disabled.status, 200);
