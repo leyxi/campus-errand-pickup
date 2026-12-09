@@ -35,6 +35,8 @@
   <p id="status-message" role="status" aria-live="polite"></p>
 
   <section class="login-view" id="login-view">
+    <img class="login-guardian login-guardian--left" src="/assets/guardian-cutout.png" alt="校园跑腿守护者" aria-hidden="true">
+    <img class="login-guardian login-guardian--right" src="/assets/guardian-right.png" alt="校园跑腿伙伴" aria-hidden="true">
     <aside class="auth-aside">
       <div>
         <span class="auth-kicker">Campus Errand System</span>
@@ -50,10 +52,9 @@
     <div class="auth-main">
       <div id="login-panel">
         <h2>登录</h2>
-        <p class="hint">预置校园账号 aaa / bbb / ccc（口令 123）与管理员 admin（口令 admin）可直接登录。</p>
         <form id="login-form">
           <label>登录账号<input name="campusEmail" type="text" required placeholder="例如：aaa"></label>
-          <label>登录口令<input name="password" type="password" required placeholder="预置口令 123 或 admin"></label>
+          <label>登录密码<input name="password" type="password" required placeholder="预置密码 123 或 admin"></label>
           <button type="submit">登录</button>
         </form>
         <p class="auth-link">还没有账号？<button type="button" class="link-button" id="show-register">账号注册</button></p>

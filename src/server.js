@@ -50,6 +50,10 @@ const STATIC_FILES = new Map([
   ['/views/reviews.js', join(PUBLIC_DIR, 'views', 'reviews.js')],
   ['/views/assistant.js', join(PUBLIC_DIR, 'views', 'assistant.js')],
   ['/style.css', join(PUBLIC_DIR, 'style.css')],
+  ['/assets/login-guardian.jpg', join(PUBLIC_DIR, 'assets', 'login-guardian.jpg')],
+  ['/assets/guardian-cutout.png', join(PUBLIC_DIR, 'assets', 'guardian-cutout.png')],
+  ['/assets/guardian-right.png', join(PUBLIC_DIR, 'assets', 'guardian-right.png')],
+  ['/assets/sakura-bg.jpg', join(PUBLIC_DIR, 'assets', 'sakura-bg.jpg')],
   ['/contract.js', join(SRC_DIR, 'contract.js')],
   ['/states.js', join(SRC_DIR, 'domain', 'states.js')],
 ]);
@@ -57,6 +61,8 @@ const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.jpg': 'image/jpeg',
+  '.png': 'image/png',
 };
 const MAX_BODY_BYTES = 64 * 1024;
 const INVALID_BODY_ERRORS = ['请求体不是合法 JSON 或超过大小限制'];
