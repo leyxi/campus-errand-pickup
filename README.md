@@ -11,7 +11,7 @@
 需要 Node.js **22.5+**。项目只用 Node 内置能力（`node:http`、`node:sqlite`、原生 ES Modules），**没有 npm 依赖**，克隆后不需要 `npm install`：
 
 ```bash
-git clone git@github.com:leyxi/campus-errand-pickup.git
+git clone https://gitee.com/z-y-t-f/campus-errand-pickup.git
 cd campus-errand-pickup
 npm start              # 启动本地服务，默认 http://127.0.0.1:3000
 npm run demo           # 一键演示：自起内存服务跑完整链路并打印留痕

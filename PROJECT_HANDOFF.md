@@ -5,8 +5,9 @@
 - 中文名：校园跑腿代取系统
 - 英文名：Campus Errand Pickup Service
 - 本地路径：`G:/workbuddy/campus-errand-pickup/`
-- GitHub 仓库：`git@github.com:leyxi/campus-errand-pickup.git`
-- 默认分支：`main`
+- Gitee 仓库（主）：`https://gitee.com/z-y-t-f/campus-errand-pickup.git`
+- GitHub 仓库（镜像）：`git@github.com:leyxi/campus-errand-pickup.git`
+- 默认分支：`main`；本地 `origin` 指向 GitHub，`gitee` 远端指向 Gitee，两边进度保持一致
 
 ## 当前状态（截至 2026-12-01）
 
@@ -38,16 +39,17 @@
 
 - git：`2.55.0.windows.3`，全局身份 `leyxi` / `2253794455@qq.com`
 - Node：`v22.22.2`，npm `10.9.7`；`node:sqlite` 实测无需 flag 即可用（仅打印 `ExperimentalWarning`，属预期）
+- Gitee 认证：HTTPS 地址克隆与推送；已配置 `gitee` 远端指向主仓库
 - GitHub 认证：ed25519 SSH key，走 `ssh.github.com:443`（避开 22 端口被封）
 - `~/.ssh/config` 已配置 443 转发，认证已验证通过
 - `gh` CLI 未安装，也不需要（仓库在网页创建）
 
 ## 网络注意事项
 
-国内访问 `ssh.github.com:443` 偶发 `Connection reset`。遇到时给 git 加 SSH 保活参数重试：
+Gitee 走 HTTPS，国内直连通常稳定；GitHub 走 `ssh.github.com:443`，偶发 `Connection reset`。遇到时给 git 加 SSH 保活参数重试：
 
 ```bash
-GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30 -o ConnectTimeout=20" git push
+GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30 -o ConnectTimeout=20" git push origin main
 ```
 
 另注：`raw.githubusercontent.com` 用 `curl` / PowerShell `Invoke-WebRequest` 直连会 TLS 握手失败；拉上游文件走服务端抓取或 git（SSH 443）。

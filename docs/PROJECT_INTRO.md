@@ -9,7 +9,7 @@
 | 中文题目 | 校园跑腿代取系统 |
 | 英文题目 | Campus Errand Pickup Service |
 | 课程 | 期末大作业（小组模式；作品 75 分 + 现场答辩 25 分） |
-| 仓库 | `git@github.com:leyxi/campus-errand-pickup.git`（默认分支 `main`；提交前确认链接可访问） |
+| 仓库 | `https://gitee.com/z-y-t-f/campus-errand-pickup.git`（主，默认分支 `main`；GitHub 镜像 `git@github.com:leyxi/campus-errand-pickup.git`，提交前确认链接可访问） |
 | 运行要求 | Node.js **22.5+**；零 npm 依赖，克隆后不需要 `npm install` |
 | 交付形态 | 本地可跑的全栈 Web 原型，现场真实运行，不上线 |
 
