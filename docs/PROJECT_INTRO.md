@@ -22,7 +22,7 @@
 - **五项材料齐备**：需求文档（`.scratch/campus-errand/spec.md` 与 42 条用户故事）、技术规范（同文件 Implementation / Testing Decisions 与 `docs/adr/` 的决策记录）、代码仓库（`src/`、`public/`、`scripts/`、`test/`）、测试说明（`CODING_STANDARDS.md`、`docs/DEMO.md`）、安全说明（`docs/PRESENTATION.md` 的「安全合规」口径与本节第六部分）。
 - **主干闭环可用**：发单 → 抢单（唯一胜者）→ 已取件 → 已送达 → 交付六位送达确认码 → 已完成；另有待接单取消、提请纠纷与管理员仲裁、账号禁用、输错送达确认码重试等异常出口。
 - **实现票全部完成**：票号与状态以 `.scratch/campus-errand/issues/` 目录为准，票文件顶部均为 `Status: done`。
-- **演示与回归**：`npm run demo` 自起内存服务跑三个场景并逐行打印 HTTP 状态与留痕；`npm test` 先跑 `npm run check` 再跑全部领域规则回归测试；CI（`.github/workflows/check.yml`）执行同样两步。
+- **演示与回归**：`npm run demo` 自起内存服务跑四个场景并逐行打印 HTTP 状态与留痕；`npm test` 先跑 `npm run check` 再跑 178 条回归测试；CI（`.github/workflows/check.yml`）执行同样两步。
 - **刻意不做**（答辩高频提问）：真实支付与结算、真实登录、自动超时与补偿、评价与信用分、系统派单、代买 / 跨校区 / 预约时段 / 多件、图片上传 / 聊天 / 推送 / 搜索、公网部署。逐项理由见 `docs/PRESENTATION.md` 的「为什么不做这些」，定位复审见 ADR-0014。
 
 ## 三、功能模块
@@ -41,7 +41,7 @@
 | 充值审批 | 仅管理员可见；批准或拒绝充值申请并留备注，批准才入账、每笔只能审批一次 | `public/views/approval.js`、`src/wallet.js` | 场景 D 第 2–3 步 |
 | 管理员 | 仅管理员可见；纠纷列表（只列已提请且未收场）、置为已取消 / 强制完成 + 必填备注、禁用账号 | `public/views/admin.js`、`src/server.js` | 场景 C 第 3–7 步 |
 
-支撑模块：`public/ui.js` 负责通用渲染，`public/app.js` 负责身份状态、HTTP 动作与刷新调度；`src/domain/states.js` 定义六状态与合法流转；`src/db.js` 定义三张表与预置身份；静态资源走 `src/server.js` 的显式白名单，不开放目录遍历。
+支撑模块：`public/ui.js` 负责通用渲染，`public/app.js` 负责身份状态、HTTP 动作与刷新调度；`src/domain/states.js` 定义六状态与合法流转；`src/db.js` 定义八张表与预置身份；`src/agent/` 与 `src/mcp/` 实现 AI 助手；静态资源走 `src/server.js` 的显式白名单，不开放目录遍历。
 
 ## 四、技术与数据
 
