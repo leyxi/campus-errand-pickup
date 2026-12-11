@@ -19,7 +19,7 @@ npm run demo           # 一键演示：自起内存服务跑完整链路并打�
 
 打开页面后先登录。预置校园账号 `aaa` / `bbb` / `ccc`（口令均为 `123`）与管理员账号 `admin`（口令 `admin`）。没有账号可在登录页点蓝色「账号注册」，填写账号、密码与确认密码完成注册，注册后即为普通校园用户并自动登录；管理员账号唯一，不开放注册。口令用 scrypt 加盐哈希存储，登录换取会话令牌；退出后令牌失效。
 
-`npm start` 等价于 `node src/main.js`。数据写入 `data/errand.db`（运行期文件，已被 git 忽略）；首次启动会建表、预置四个账号，并为三个校园用户预置 100 元演示余额。可用 `PORT` 改端口、用 `ERRAND_DB` 改数据库路径，例如 `PORT=8080 ERRAND_DB=:memory: npm start` 可在内存里跑一次干净的演示。
+`npm start` 等价于 `node src/main.js`。数据写入 `data/errand.db`（运行期文件，已被 git 忽略）；首次启动会建表、预置四个账号，并为三个校园用户预置 100 元演示余额。已有旧库在启动时按学号把预置账号同步为当前账号名与口令，保留代取单、消息、钱包等运行数据。可用 `PORT` 改端口、用 `ERRAND_DB` 改数据库路径，例如 `PORT=8080 ERRAND_DB=:memory: npm start` 可在内存里跑一次干净的演示。
 
 首次启动会打印一条 `ExperimentalWarning: SQLite is an experimental feature`，这是 Node 22 内置 `node:sqlite` 的预期行为，不影响功能。
 

@@ -132,8 +132,26 @@ export function ensureSeedUsers(db) {
     UPDATE campus_user SET password_hash = ?
      WHERE campus_email = ? AND password_hash IS NULL
   `);
+  const findByStudentNo = db.prepare('SELECT * FROM campus_user WHERE student_no = ?');
+  const findByEmail = db.prepare('SELECT id FROM campus_user WHERE campus_email = ?');
+  const syncLegacySeed = db.prepare(`
+    UPDATE campus_user SET campus_email = ?, password_hash = ?, display_name = ?, role = ?
+     WHERE id = ?
+  `);
   for (const user of SEED_USERS) {
     const hash = hashPassword(user.password ?? DEFAULT_PASSWORD);
+    const existing = findByStudentNo.get(user.studentNo);
+    if (existing) {
+      if (existing.campus_email === user.campusEmail) {
+        fillMissingHash.run(hash, user.campusEmail);
+      } else {
+        const conflict = findByEmail.get(user.campusEmail);
+        if (!conflict || conflict.id === existing.id) {
+          syncLegacySeed.run(user.campusEmail, hash, user.displayName, user.role, existing.id);
+        }
+      }
+      continue;
+    }
     insert.run(user.studentNo, user.campusEmail, user.displayName, hash, user.role, now);
     fillMissingHash.run(hash, user.campusEmail);
   }

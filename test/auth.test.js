@@ -1,6 +1,11 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { signIn, startTestServer } from '../scripts/support.mjs';
+import { hashPassword, login } from '../src/auth.js';
+import { ensureSeedUsers, openDatabase } from '../src/db.js';
 
 let server;
 
@@ -29,6 +34,27 @@ test('预置校园用户用口令登录，响应含令牌且不含敏感字段',
   assert.equal(body.user.displayName, '校园用户 U1');
   for (const field of ['password', 'passwordHash', 'token', 'session']) {
     assert.equal(Object.hasOwn(body.user, field), false);
+  }
+
+  // 旧库里同学号、旧账号名与旧口令的预置用户，应自动同步到当前口径。
+  const dir = await mkdtemp(join(tmpdir(), 'campus-errand-legacy-'));
+  const legacyFile = join(dir, 'legacy.db');
+  const legacyDb = openDatabase(legacyFile);
+  try {
+    legacyDb.prepare(`
+      INSERT INTO campus_user
+        (student_no, campus_email, display_name, password_hash, role, disabled, created_at)
+      VALUES ('20260001', 'u1@campus.edu', '校园用户 U1', ?, '校园用户', 0, ?)
+    `).run(hashPassword('campus123'), new Date().toISOString());
+
+    const users = ensureSeedUsers(legacyDb);
+    const migrated = users.find((user) => user.displayName === '校园用户 U1');
+    assert.ok(migrated);
+    assert.equal(login(legacyDb, 'u1@campus.edu', 'campus123'), null);
+    assert.equal(login(legacyDb, 'aaa', '123').user.id, migrated.id);
+  } finally {
+    legacyDb.close();
+    await rm(dir, { recursive: true, force: true });
   }
 });
 
